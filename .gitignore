@@ -3,8 +3,6 @@
 .env.*
 !CodeGenesis-frontend/.env.development
 !CodeGenesis-frontend/.env.production
-!CodeGenesis-backend/CodeGenesis-frontend/.env.development
-!CodeGenesis-backend/CodeGenesis-frontend/.env.production
 application-local.*
 application-prod.*
 application-*.local.*

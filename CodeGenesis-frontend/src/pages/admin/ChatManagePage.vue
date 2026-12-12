@@ -5,9 +5,9 @@
       <div class="saas-page-header-left">
         <div class="saas-page-title-row">
           <h1 class="saas-page-title">对话管理</h1>
-          <span class="saas-count-pill">共 {{ total }} 条消息</span>
+          <span v-if="!failed" class="saas-count-pill">共 {{ total }} 条消息</span>
         </div>
-        <p class="saas-page-subtitle">检索并审计应用中的用户提示词与 AI 生成对话记录</p>
+        <p class="saas-page-subtitle">按消息内容、类型、应用或用户查找对话</p>
       </div>
       <a-button :loading="loading" @click="fetchData">
         <template #icon>
@@ -19,42 +19,22 @@
 
     <!-- 搜索筛选栏 -->
     <div class="saas-filter-card">
-      <a-form layout="inline" :model="searchParams" class="saas-filter-form" @finish="doSearch">
+      <a-form layout="vertical" :model="searchParams" class="saas-filter-form" @finish="doSearch">
         <a-form-item label="消息内容">
-          <a-input
-            v-model:value="searchParams.message"
-            placeholder="输入消息内容"
-            allow-clear
-            style="width: 190px"
-          />
+          <a-input v-model:value="searchParams.message" placeholder="输入消息内容" allow-clear />
         </a-form-item>
         <a-form-item label="消息类型">
-          <a-select
-            v-model:value="searchParams.messageType"
-            placeholder="选择消息类型"
-            allow-clear
-            style="width: 140px"
-          >
+          <a-select v-model:value="searchParams.messageType" placeholder="选择消息类型" allow-clear>
             <a-select-option value="">全部</a-select-option>
             <a-select-option value="user">用户消息</a-select-option>
             <a-select-option value="assistant">AI消息</a-select-option>
           </a-select>
         </a-form-item>
         <a-form-item label="应用ID">
-          <a-input
-            v-model:value="searchParams.appId"
-            placeholder="输入应用ID"
-            allow-clear
-            style="width: 140px"
-          />
+          <a-input v-model:value="searchParams.appId" placeholder="输入应用ID" allow-clear />
         </a-form-item>
         <a-form-item label="用户ID">
-          <a-input
-            v-model:value="searchParams.userId"
-            placeholder="输入用户ID"
-            allow-clear
-            style="width: 140px"
-          />
+          <a-input v-model:value="searchParams.userId" placeholder="输入用户ID" allow-clear />
         </a-form-item>
         <a-form-item>
           <a-space>
@@ -73,17 +53,18 @@
     <!-- 表格 -->
     <div class="saas-table-card">
       <a-table
-        :columns="columns"
+        :columns="displayColumns"
         :data-source="data"
         :loading="loading"
         :pagination="pagination"
         :scroll="{ x: 1200 }"
         row-key="id"
+        :locale="{ emptyText: failed ? '加载失败，请点击刷新重试' : '暂无符合条件的记录' }"
         @change="doTableChange"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.dataIndex === 'id'">
-            <span class="saas-mono">{{ record.id }}</span>
+            <span class="saas-mono" :title="String(record.id)">{{ record.id }}</span>
           </template>
           <template v-else-if="column.dataIndex === 'message'">
             <a-tooltip :title="record.message">
@@ -106,7 +87,7 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="6">
-              <a-button type="primary" ghost size="small" @click="viewAppChat(record.appId)">
+              <a-button type="link" size="small" @click="viewAppChat(record.appId)">
                 查看对话
               </a-button>
               <a-popconfirm
@@ -115,7 +96,7 @@
                 cancel-text="取消"
                 @confirm="deleteMessage(record.id)"
               >
-                <a-button danger size="small">删除</a-button>
+                <a-button type="link" danger size="small">删除</a-button>
               </a-popconfirm>
             </a-space>
           </template>
@@ -126,6 +107,7 @@
 </template>
 
 <script lang="ts" setup>
+import { withCellLabels } from '@/utils/table'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
@@ -139,7 +121,7 @@ const columns = [
   {
     title: 'ID',
     dataIndex: 'id',
-    width: 90,
+    width: 112,
     fixed: 'left' as const,
   },
   {
@@ -175,7 +157,9 @@ const columns = [
   },
 ]
 
-// 数据
+const displayColumns = withCellLabels(columns)
+
+const failed = ref(false)
 const data = ref<API.ChatHistory[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -189,6 +173,7 @@ const searchParams = reactive<API.ChatHistoryQueryRequest>({
 // 获取数据
 const fetchData = async () => {
   loading.value = true
+  failed.value = false
   try {
     const res = await listAllChatHistoryByPageForAdmin({
       ...searchParams,
@@ -197,9 +182,11 @@ const fetchData = async () => {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
+      failed.value = true
       message.error('获取数据失败，' + res.data.message)
     }
   } catch (error) {
+    failed.value = true
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -219,6 +206,8 @@ const pagination = computed(() => {
     pageSize: searchParams.pageSize ?? 10,
     total: total.value,
     showSizeChanger: true,
+    showLessItems: true,
+    responsive: true,
     showTotal: (total: number) => `共 ${total} 条`,
   }
 })
@@ -259,9 +248,8 @@ const deleteMessage = async (id: number | undefined) => {
   if (!id) return
 
   try {
-    // 注意：这里需要后端提供删除对话历史的接口
-    // 目前先显示成功，实际实现需要调用删除接口
-    message.success('删除成功')
+    // 后端尚未提供删除接口。
+    message.warning('当前服务暂不支持删除对话记录，消息仍保留。')
     // 刷新数据
     fetchData()
   } catch (error) {

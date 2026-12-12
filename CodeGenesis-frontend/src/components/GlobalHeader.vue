@@ -16,29 +16,28 @@
 
         <RouterLink to="/" class="brand-link">
           <div class="header-left">
-            <img class="logo" src="/logo.svg" alt="Logo" />
+            <img class="logo" src="/logo.svg" alt="" />
             <span class="site-title">CodeGenesis</span>
-            <span class="brand-badge">AI</span>
           </div>
         </RouterLink>
       </div>
 
       <!-- 中间：桌面端导航菜单 -->
-      <div class="header-nav">
+      <nav class="header-nav" aria-label="主导航">
         <a-menu
-          v-model:selectedKeys="selectedKeys"
+          :selectedKeys="selectedKeys"
           mode="horizontal"
           :items="menuItems"
           class="desktop-menu"
           @click="handleMenuClick"
         />
-      </div>
+      </nav>
 
       <!-- 右侧：用户操作区域 -->
       <div class="user-login-status">
         <div v-if="loginUserStore.loginUser.id">
           <a-dropdown placement="bottomRight" :trigger="['click', 'hover']">
-            <button type="button" class="user-trigger">
+            <button type="button" class="user-trigger" aria-label="账号菜单">
               <a-avatar :src="loginUserStore.loginUser.userAvatar" :size="30" class="user-avatar">
                 {{ loginUserStore.loginUser.userName?.charAt(0) || 'U' }}
               </a-avatar>
@@ -75,17 +74,17 @@
     <a-drawer
       v-model:open="drawerVisible"
       placement="left"
-      :width="260"
+      :width="280"
       :body-style="{ padding: '12px' }"
     >
       <template #title>
         <div class="drawer-brand">
-          <img class="logo" src="/logo.svg" alt="Logo" />
+          <img class="logo" src="/logo.svg" alt="" />
           <span>CodeGenesis</span>
         </div>
       </template>
       <a-menu
-        v-model:selectedKeys="selectedKeys"
+        :selectedKeys="selectedKeys"
         mode="inline"
         :items="menuItems"
         class="mobile-menu"
@@ -104,6 +103,8 @@ import { userLogout } from '@/api/userController.ts'
 import {
   LogoutOutlined,
   HomeOutlined,
+  FolderOpenOutlined,
+  CompassOutlined,
   UserOutlined,
   AppstoreOutlined,
   MessageOutlined,
@@ -118,21 +119,29 @@ const route = useRoute()
 // 移动端抽屉开关
 const drawerVisible = ref(false)
 
-// 当前选中菜单
-const selectedKeys = ref<string[]>([route.path])
-
-// 监听路由变化，更新当前选中菜单
-router.afterEach((to) => {
-  selectedKeys.value = [to.path]
-})
+const selectedKeys = computed(() => [
+  route.path.startsWith('/app/')
+    ? '/#mine'
+    : route.path + (['#mine', '#featured'].includes(route.hash) ? route.hash : ''),
+])
 
 // 菜单配置项
 const originItems = [
   {
     key: '/',
     icon: () => h(HomeOutlined),
-    label: '主页',
-    title: '主页',
+    label: '创作台',
+    title: '创作台',
+  },
+  {
+    key: '/#mine',
+    icon: () => h(FolderOpenOutlined),
+    label: '我的应用',
+  },
+  {
+    key: '/#featured',
+    icon: () => h(CompassOutlined),
+    label: '精选案例',
   },
   {
     key: '/admin/userManage',
@@ -175,7 +184,6 @@ const menuItems = computed<MenuProps['items']>(() => filterMenus(originItems))
 const handleMenuClick: MenuProps['onClick'] = (e) => {
   const key = e.key as string
   if (key.startsWith('/')) {
-    selectedKeys.value = [key]
     router.push(key)
   }
 }
@@ -211,222 +219,177 @@ const doLogout = async () => {
   position: sticky;
   top: 0;
   z-index: 100;
-  height: 60px;
-  line-height: 60px;
-  background: var(--color-bg-surface);
+  background: #fff;
+  height: var(--header-height);
+  padding: 0 4%;
+  line-height: normal;
   border-bottom: 1px solid var(--color-border);
-  box-shadow: var(--shadow-xs);
-  padding: 0 24px;
 }
-
+.header-inner,
+.header-left-group,
+.header-left,
+.auth-actions,
+.user-trigger,
+.drawer-brand {
+  display: flex;
+  align-items: center;
+}
 .header-inner {
-  max-width: 1440px;
-  margin: 0 auto;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+  max-width: 1536px;
+  margin: auto;
+  gap: clamp(18px, 3.6vw, 64px);
 }
-
-.header-left-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+.header-left,
+.drawer-brand {
+  gap: 9px;
+  font:
+    700 21px/1.1 'Segoe UI',
+    Arial,
+    sans-serif;
+  letter-spacing: -0.9px;
+  color: var(--color-text-primary);
 }
-
+.logo {
+  width: 34px;
+  height: 34px;
+}
 .mobile-menu-btn {
   display: none;
-  color: var(--color-text-secondary);
-  font-size: 16px;
 }
-
-.brand-link {
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.logo {
-  height: 32px;
-  width: 32px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-}
-
-.site-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  letter-spacing: -0.01em;
-  line-height: 1;
-}
-
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: var(--radius-full);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--color-primary-soft-border);
-  color: var(--color-primary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 .header-nav {
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
 }
-
-.desktop-menu {
-  width: 100%;
-  border-bottom: none !important;
-  background: transparent;
-  line-height: 58px;
-}
-
-.desktop-menu :deep(.ant-menu-item) {
+.desktop-menu.ant-menu {
+  border: 0;
+  line-height: calc(var(--header-height) - 1px);
   color: var(--color-text-secondary);
   font-weight: 500;
-  font-size: 14px;
 }
-
 .desktop-menu :deep(.ant-menu-item-selected) {
-  color: var(--color-primary);
   font-weight: 600;
 }
-
+.desktop-menu :deep(.ant-menu-item .anticon) {
+  font-size: 16px;
+}
 .user-login-status {
-  display: flex;
-  align-items: center;
+  margin-left: auto;
   flex-shrink: 0;
 }
-
+.auth-actions {
+  gap: 22px;
+  font-weight: 500;
+}
+.register-link {
+  color: var(--color-text-secondary);
+}
+.register-link:hover {
+  color: var(--color-primary);
+}
+.auth-actions .ant-btn {
+  min-width: 82px;
+  background: var(--color-text-primary);
+  border-color: transparent;
+}
+.auth-actions .ant-btn:hover {
+  background: #393f47;
+}
 .user-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px 4px 5px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-bg-surface);
+  gap: 9px;
+  border: 0;
   cursor: pointer;
-  transition: var(--transition-base);
-  line-height: 1.2;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-primary);
 }
-
-.user-trigger:hover {
-  background: var(--color-bg-canvas);
-  border-color: var(--color-border-strong);
+.user-trigger:hover,
+.user-trigger[aria-expanded='true'] {
+  background: var(--color-bg-subtle);
 }
-
 .user-avatar {
   background: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
-  font-size: 13px;
 }
-
-.user-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.user-name,
+.dropdown-user-name {
+  max-width: 130px;
   white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
-
 .user-caret {
   font-size: 11px;
   color: var(--color-text-muted);
 }
-
 .dropdown-user-meta {
-  padding: 8px 12px;
-  min-width: 140px;
+  padding: 10px 12px;
 }
-
-.dropdown-user-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
 .dropdown-user-role {
   font-size: 12px;
   color: var(--color-text-muted);
-  margin-top: 2px;
+  margin-top: 4px;
 }
-
-.auth-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.register-link {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  transition: var(--transition-base);
-}
-
-.register-link:hover {
-  color: var(--color-primary);
-}
-
-.drawer-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.mobile-menu {
-  border-inline-end: none !important;
-}
-
-@media (max-width: 768px) {
-  .header {
-    padding: 0 16px;
+@media (max-width: 1130px) {
+  .header-nav {
+    display: none;
   }
-
-  .header-inner {
-    gap: 12px;
-  }
-
   .mobile-menu-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    margin: 0 6px 0 -8px;
   }
-
-  .header-nav {
+  .header {
+    padding: 0 20px;
+  }
+}
+@media (max-width: 560px) {
+  .header {
+    padding: 0 14px;
+  }
+  .header-inner {
+    gap: 6px;
+  }
+  .header-left {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .logo {
+    width: 28px;
+    height: 28px;
+  }
+  .user-name {
     display: none;
   }
-
-  .brand-badge {
-    display: none;
+  .auth-actions {
+    gap: 12px;
+    font-size: 13px;
   }
-
-  .register-link {
-    display: none;
+  .auth-actions .ant-btn {
+    min-width: 0;
+    padding: 0 14px;
+    height: 34px;
+  }
+  .mobile-menu-btn {
+    margin-right: 1px;
+  }
+  .user-trigger {
+    gap: 6px;
+    padding: 4px;
+  }
+}
+@media (max-width: 365px) {
+  .header-left {
+    font-size: 16px;
+  }
+  .auth-actions {
+    gap: 8px;
+  }
+  .auth-actions .ant-btn {
+    padding: 0 9px;
   }
 }
 </style>

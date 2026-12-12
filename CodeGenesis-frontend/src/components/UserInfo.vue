@@ -26,6 +26,7 @@ withDefaults(defineProps<Props>(), {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .user-info-avatar {

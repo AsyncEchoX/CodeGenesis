@@ -1,7 +1,13 @@
 <template>
   <div class="app-card" :class="{ 'app-card--featured': featured }">
     <div class="app-preview" @click="handleViewChat">
-      <img v-if="app.cover" :src="app.cover" :alt="app.appName" class="app-cover-img" />
+      <img
+        v-if="app.cover"
+        :src="app.cover"
+        :alt="app.appName"
+        class="app-cover-img"
+        loading="lazy"
+      />
       <div v-else class="app-placeholder">
         <div class="placeholder-badge">
           <CodeOutlined />
@@ -105,7 +111,7 @@ const handleViewWork = () => {
 }
 
 .app-preview {
-  height: 184px;
+  aspect-ratio: 2 / 1;
   background: var(--color-bg-canvas);
   border-bottom: 1px solid var(--color-border-subtle);
   display: flex;
@@ -168,7 +174,7 @@ const handleViewWork = () => {
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-full);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   box-shadow: var(--shadow-xs);
@@ -196,12 +202,17 @@ const handleViewWork = () => {
   opacity: 0;
   transition: opacity 0.2s ease;
   z-index: 3;
+  pointer-events: none;
 }
 
+.app-overlay:focus-within,
 .app-card:hover .app-overlay {
   opacity: 1;
 }
 
+.app-overlay .ant-btn {
+  pointer-events: auto;
+}
 .overlay-secondary-btn {
   background: var(--color-bg-surface);
   border-color: var(--color-bg-surface);
@@ -266,7 +277,7 @@ const handleViewWork = () => {
 
 .app-type-tag {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-secondary);
   background: var(--color-bg-subtle);
   padding: 1px 7px;
@@ -278,7 +289,7 @@ const handleViewWork = () => {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (hover: none) {
   .app-overlay {
     display: none;
   }

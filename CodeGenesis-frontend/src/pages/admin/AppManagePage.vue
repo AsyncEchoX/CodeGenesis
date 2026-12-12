@@ -5,9 +5,9 @@
       <div class="saas-page-header-left">
         <div class="saas-page-title-row">
           <h1 class="saas-page-title">应用管理</h1>
-          <span class="saas-count-pill">共 {{ total }} 个应用</span>
+          <span v-if="!failed" class="saas-count-pill">共 {{ total }} 个应用</span>
         </div>
-        <p class="saas-page-subtitle">管理全平台生成应用、设置精选推荐与维护部署状态</p>
+        <p class="saas-page-subtitle">查看应用和部署状态，管理精选案例</p>
       </div>
       <a-button :loading="loading" @click="fetchData">
         <template #icon>
@@ -19,30 +19,15 @@
 
     <!-- 搜索筛选栏 -->
     <div class="saas-filter-card">
-      <a-form layout="inline" :model="searchParams" class="saas-filter-form" @finish="doSearch">
+      <a-form layout="vertical" :model="searchParams" class="saas-filter-form" @finish="doSearch">
         <a-form-item label="应用名称">
-          <a-input
-            v-model:value="searchParams.appName"
-            placeholder="输入应用名称"
-            allow-clear
-            style="width: 180px"
-          />
+          <a-input v-model:value="searchParams.appName" placeholder="输入应用名称" allow-clear />
         </a-form-item>
         <a-form-item label="创建者">
-          <a-input
-            v-model:value="searchParams.userId"
-            placeholder="输入用户ID"
-            allow-clear
-            style="width: 150px"
-          />
+          <a-input v-model:value="searchParams.userId" placeholder="输入用户ID" allow-clear />
         </a-form-item>
         <a-form-item label="生成类型">
-          <a-select
-            v-model:value="searchParams.codeGenType"
-            placeholder="选择生成类型"
-            allow-clear
-            style="width: 160px"
-          >
+          <a-select v-model:value="searchParams.codeGenType" placeholder="选择生成类型" allow-clear>
             <a-select-option value="">全部</a-select-option>
             <a-select-option
               v-for="option in CODE_GEN_TYPE_OPTIONS"
@@ -70,17 +55,18 @@
     <!-- 表格 -->
     <div class="saas-table-card">
       <a-table
-        :columns="columns"
+        :columns="displayColumns"
         :data-source="data"
         :loading="loading"
         :pagination="pagination"
-        :scroll="{ x: 1200 }"
+        :scroll="{ x: 1376 }"
         row-key="id"
+        :locale="{ emptyText: failed ? '加载失败，请点击刷新重试' : '暂无符合条件的记录' }"
         @change="doTableChange"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.dataIndex === 'id'">
-            <span class="saas-mono">{{ record.id }}</span>
+            <span class="saas-mono" :title="String(record.id)">{{ record.id }}</span>
           </template>
           <template v-else-if="column.dataIndex === 'cover'">
             <a-image
@@ -118,7 +104,7 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="6">
-              <a-button type="primary" ghost size="small" @click="editApp(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="editApp(record)">编辑</a-button>
               <a-button
                 size="small"
                 @click="toggleFeatured(record)"
@@ -132,7 +118,7 @@
                 cancel-text="取消"
                 @confirm="deleteApp(record.id)"
               >
-                <a-button danger size="small">删除</a-button>
+                <a-button type="link" danger size="small">删除</a-button>
               </a-popconfirm>
             </a-space>
           </template>
@@ -143,6 +129,7 @@
 </template>
 
 <script lang="ts" setup>
+import { withCellLabels } from '@/utils/table'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
@@ -158,13 +145,13 @@ const columns = [
   {
     title: 'ID',
     dataIndex: 'id',
-    width: 90,
+    width: 100,
     fixed: 'left' as const,
   },
   {
     title: '应用名称',
     dataIndex: 'appName',
-    width: 150,
+    width: 130,
   },
   {
     title: '封面',
@@ -174,7 +161,7 @@ const columns = [
   {
     title: '初始提示词',
     dataIndex: 'initPrompt',
-    width: 220,
+    width: 180,
   },
   {
     title: '生成类型',
@@ -194,7 +181,7 @@ const columns = [
   {
     title: '创建者',
     dataIndex: 'user',
-    width: 130,
+    width: 110,
   },
   {
     title: '创建时间',
@@ -204,12 +191,14 @@ const columns = [
   {
     title: '操作',
     key: 'action',
-    width: 210,
+    width: 196,
     fixed: 'right' as const,
   },
 ]
 
-// 数据
+const displayColumns = withCellLabels(columns)
+
+const failed = ref(false)
 const data = ref<API.AppVO[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -223,6 +212,7 @@ const searchParams = reactive<API.AppQueryRequest>({
 // 获取数据
 const fetchData = async () => {
   loading.value = true
+  failed.value = false
   try {
     const res = await listAppVoByPageByAdmin({
       ...searchParams,
@@ -231,9 +221,11 @@ const fetchData = async () => {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
+      failed.value = true
       message.error('获取数据失败，' + res.data.message)
     }
   } catch (error) {
+    failed.value = true
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -253,6 +245,8 @@ const pagination = computed(() => {
     pageSize: searchParams.pageSize ?? 10,
     total: total.value,
     showSizeChanger: true,
+    showLessItems: true,
+    responsive: true,
     showTotal: (total: number) => `共 ${total} 条`,
   }
 })
@@ -351,7 +345,7 @@ const deleteApp = async (id: number | undefined) => {
 }
 
 .prompt-text {
-  max-width: 200px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

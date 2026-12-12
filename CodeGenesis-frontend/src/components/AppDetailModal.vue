@@ -1,5 +1,5 @@
 <template>
-  <a-modal v-model:open="visible" title="应用详情" :footer="null" width="500px">
+  <a-modal v-model:open="visible" centered title="应用详情" :footer="null" width="500px">
     <div class="app-detail-content">
       <div class="app-detail-header">
         <h3 class="detail-app-name">{{ app?.appName || '未命名应用' }}</h3>

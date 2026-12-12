@@ -1,9 +1,14 @@
 <template>
   <a-layout class="basic-layout">
+    <a href="#main" class="skip-link">跳至主要内容</a>
     <!-- 顶部导航栏 -->
     <GlobalHeader />
     <!-- 主要内容区域 -->
-    <a-layout-content class="main-content" :class="{ 'main-content--workspace': isWorkspacePage }">
+    <a-layout-content
+      class="main-content"
+      id="main"
+      :class="{ 'main-content--workspace': isWorkspacePage }"
+    >
       <router-view />
     </a-layout-content>
     <!-- 底部版权信息（对话工作台页面隐藏，保持全屏沉浸体验） -->
@@ -38,15 +43,19 @@ const isWorkspacePage = computed(() => route.path.startsWith('/app/chat'))
 }
 
 .main-content--workspace {
-  height: calc(100vh - 60px);
-  overflow: hidden;
+  flex: none;
+  height: calc(100dvh - var(--header-height));
+  min-height: 560px;
 }
-
-@media (max-width: 1024px) {
-  .main-content--workspace {
-    height: auto;
-    min-height: calc(100vh - 60px);
-    overflow: visible;
-  }
+.skip-link {
+  position: fixed;
+  top: -80px;
+  left: 16px;
+  z-index: 101;
+  background: white;
+  padding: 10px 18px;
+}
+.skip-link:focus {
+  top: 12px;
 }
 </style>

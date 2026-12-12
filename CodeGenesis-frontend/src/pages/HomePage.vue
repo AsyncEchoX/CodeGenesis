@@ -1,20 +1,21 @@
 <script setup lang="ts">
+import TemplatePreview from '@/components/TemplatePreview.vue'
+import ApplicationSection from '@/components/ApplicationSection.vue'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
+  ArrowRightOutlined,
   ArrowUpOutlined,
-  ThunderboltOutlined,
   ReadOutlined,
   BankOutlined,
   ShoppingOutlined,
   PictureOutlined,
-  PlusOutlined,
+  ClearOutlined,
 } from '@ant-design/icons-vue'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { addApp, listMyAppVoByPage, listGoodAppVoByPage } from '@/api/appController'
 import { getDeployUrl } from '@/config/env'
-import AppCard from '@/components/AppCard.vue'
 
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
@@ -46,24 +47,28 @@ const featuredAppsPage = reactive({
 // 快捷提示词模板
 const quickPrompts = [
   {
+    kind: 'blog' as const,
     label: '个人博客网站',
     icon: ReadOutlined,
     prompt:
       '创建一个现代化的个人博客网站，包含文章列表、详情页、分类标签、搜索功能、评论系统和个人简介页面。采用简洁的设计风格，支持响应式布局，文章支持Markdown格式，首页展示最新文章和热门推荐。',
   },
   {
+    kind: 'company' as const,
     label: '企业官网',
     icon: BankOutlined,
     prompt:
       '设计一个专业的企业官网，包含公司介绍、产品服务展示、新闻资讯、联系我们等页面。采用商务风格的设计，包含轮播图、产品展示卡片、团队介绍、客户案例展示，支持多语言切换和在线客服功能。',
   },
   {
+    kind: 'shop' as const,
     label: '在线商城',
     icon: ShoppingOutlined,
     prompt:
       '构建一个功能完整的在线商城，包含商品展示、购物车、用户注册登录、订单管理、支付结算等功能。设计现代化的商品卡片布局，支持商品搜索筛选、用户评价、优惠券系统和会员积分功能。',
   },
   {
+    kind: 'portfolio' as const,
     label: '作品展示网站',
     icon: PictureOutlined,
     prompt:
@@ -72,12 +77,17 @@ const quickPrompts = [
 ]
 
 // 设置提示词
+const promptField = ref<{ focus: () => void }>()
+const mineError = ref(false)
+const featuredError = ref(false)
 const setPrompt = (prompt: string) => {
   userPrompt.value = prompt
+  promptField.value?.focus()
 }
 
 // 创建应用
 const createApp = async () => {
+  if (creating.value) return
   if (!userPrompt.value.trim()) {
     message.warning('请输入应用描述')
     return
@@ -113,19 +123,21 @@ const createApp = async () => {
 
 // Ctrl+Enter / Cmd+Enter 快捷创建
 const handlePromptKeydown = (e: KeyboardEvent) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+  if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault()
     createApp()
   }
 }
 
 // 加载我的应用
-const loadMyApps = async () => {
+const loadMyApps = async (current = myAppsPage.current) => {
+  myAppsPage.current = current
   if (!loginUserStore.loginUser.id) {
     return
   }
 
   loadingMyApps.value = true
+  mineError.value = false
   try {
     const res = await listMyAppVoByPage({
       pageNum: myAppsPage.current,
@@ -137,8 +149,11 @@ const loadMyApps = async () => {
     if (res.data.code === 0 && res.data.data) {
       myApps.value = res.data.data.records || []
       myAppsPage.total = res.data.data.totalRow || 0
+    } else {
+      mineError.value = true
     }
   } catch (error) {
+    mineError.value = true
     console.error('加载我的应用失败：', error)
   } finally {
     loadingMyApps.value = false
@@ -146,8 +161,10 @@ const loadMyApps = async () => {
 }
 
 // 加载精选应用
-const loadFeaturedApps = async () => {
+const loadFeaturedApps = async (current = featuredAppsPage.current) => {
+  featuredAppsPage.current = current
   loadingFeaturedApps.value = true
+  featuredError.value = false
   try {
     const res = await listGoodAppVoByPage({
       pageNum: featuredAppsPage.current,
@@ -159,8 +176,11 @@ const loadFeaturedApps = async () => {
     if (res.data.code === 0 && res.data.data) {
       featuredApps.value = res.data.data.records || []
       featuredAppsPage.total = res.data.data.totalRow || 0
+    } else {
+      featuredError.value = true
     }
   } catch (error) {
+    featuredError.value = true
     console.error('加载精选应用失败：', error)
   } finally {
     loadingFeaturedApps.value = false
@@ -191,21 +211,54 @@ onMounted(() => {
 
 <template>
   <div id="homePage">
-    <!-- 顶部创作 Hero 区域 -->
     <section class="hero-band">
+      <svg class="threads" aria-hidden="true" viewBox="0 0 1440 408" preserveAspectRatio="none">
+        <g v-for="i in 17" :key="i">
+          <path
+            :d="
+              'M-10 ' +
+              (90 + i * 7) +
+              'C 135 ' +
+              (55 + i * 14) +
+              ' 162 ' +
+              (428 - i * 9) +
+              ' 420 ' +
+              (362 + i * 2)
+            "
+          />
+          <path
+            :d="
+              'M1450 ' +
+              (84 + i * 10) +
+              'C1280 ' +
+              (90 + i * 4) +
+              ' 1300 ' +
+              (427 - i * 11) +
+              ' 1045 ' +
+              (342 + i * 3)
+            "
+          />
+        </g>
+      </svg>
       <div class="hero-container">
-        <div class="hero-badge">
-          <ThunderboltOutlined />
-          <span>AI 零代码应用生成</span>
-        </div>
-        <h1 class="hero-title">AI 应用生成平台</h1>
-        <p class="hero-description">一句话轻松创建网站应用，实时预览并一键部署上线</p>
-
-        <!-- 提示词输入框卡片 -->
+        <h1>
+          用一句话，<span>创建应用</span
+          ><svg aria-hidden="true" viewBox="0 0 40 40">
+            <path
+              d="M6 22 12 4m5 22L31 12M21 35l15-4"
+              stroke="currentColor"
+              stroke-width="4.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </h1>
+        <p>描述你的想法，让 AI 生成代码、实时预览并一键部署。</p>
         <div class="prompt-composer">
           <a-textarea
+            ref="promptField"
             v-model:value="userPrompt"
-            placeholder="描述你想创建的网站或应用，例如：帮我创建一个现代化的个人博客网站..."
+            placeholder="想做点什么？例如，创建一个带分类筛选和图片预览的摄影作品集…"
+            aria-label="应用需求"
             :auto-size="{ minRows: 3, maxRows: 6 }"
             :maxlength="1000"
             :bordered="false"
@@ -214,410 +267,368 @@ onMounted(() => {
           />
           <div class="composer-footer">
             <div class="composer-meta">
-              <span class="char-counter">{{ userPrompt.length }} / 1000</span>
-              <span class="shortcut-hint">Ctrl + Enter 快速创建</span>
+              <span>{{ userPrompt.length }} / 1000</span>
+              <a-button v-if="userPrompt" type="text" size="small" @click="setPrompt('')"
+                ><ClearOutlined />清空</a-button
+              >
             </div>
+            <span class="shortcut-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
             <a-button
               type="primary"
               size="large"
               class="create-btn"
               :loading="creating"
               @click="createApp"
-            >
-              <template #icon>
-                <ArrowUpOutlined />
-              </template>
-              创建应用
-            </a-button>
+              >创建应用<ArrowRightOutlined v-if="!creating"
+            /></a-button>
           </div>
-        </div>
-
-        <!-- 快捷模板按钮 -->
-        <div class="quick-actions">
-          <button
-            v-for="item in quickPrompts"
-            :key="item.label"
-            type="button"
-            class="quick-chip"
-            @click="setPrompt(item.prompt)"
-          >
-            <component :is="item.icon" class="quick-chip-icon" />
-            <span>{{ item.label }}</span>
-          </button>
         </div>
       </div>
     </section>
 
-    <!-- 主内容列表区域 -->
     <div class="content-container">
-      <!-- 我的作品 -->
-      <section class="section">
+      <section aria-labelledby="templates">
         <div class="section-header">
-          <div class="section-title-group">
-            <h2 class="section-title">我的作品</h2>
-            <span v-if="isLoggedIn" class="saas-count-pill">{{ myAppsPage.total }}</span>
-          </div>
-          <p class="section-subtitle">查看、继续对话编辑或访问你已生成的应用</p>
+          <h2 id="templates">从模板开始</h2>
+          <span>选择模板，自动填入提示词</span>
         </div>
-
-        <!-- 未登录状态 -->
-        <div v-if="!isLoggedIn" class="empty-state-card">
-          <a-empty description="登录后即可管理并查看你创建的所有应用">
-            <RouterLink to="/user/login">
-              <a-button type="primary">
-                <template #icon>
-                  <PlusOutlined />
-                </template>
-                立即登录
-              </a-button>
-            </RouterLink>
-          </a-empty>
+        <div class="quick-actions">
+          <button
+            v-for="item in quickPrompts"
+            :key="item.kind"
+            type="button"
+            class="quick-chip"
+            :aria-pressed="userPrompt === item.prompt"
+            @click="setPrompt(item.prompt)"
+          >
+            <TemplatePreview :kind="item.kind" />
+            <span class="template-label"
+              ><component :is="item.icon" />{{ item.label }}<ArrowUpOutlined class="arrow"
+            /></span>
+          </button>
         </div>
-
-        <!-- 加载骨架屏 -->
-        <div v-else-if="loadingMyApps" class="app-grid">
-          <div v-for="n in 3" :key="n" class="skeleton-card">
-            <div class="skeleton-preview" />
-            <div class="skeleton-body">
-              <a-skeleton active :paragraph="{ rows: 1 }" :title="{ width: '60%' }" />
-            </div>
-          </div>
-        </div>
-
-        <!-- 空数据状态 -->
-        <div v-else-if="myApps.length === 0" class="empty-state-card">
-          <a-empty description="还没有创建应用，在上方输入一句话开始生成吧" />
-        </div>
-
-        <!-- 应用网格 -->
-        <template v-else>
-          <div class="app-grid">
-            <AppCard
-              v-for="app in myApps"
-              :key="app.id"
-              :app="app"
-              @view-chat="viewChat"
-              @view-work="viewWork"
-            />
-          </div>
-          <div v-if="myAppsPage.total > 0" class="pagination-wrapper">
-            <a-pagination
-              v-model:current="myAppsPage.current"
-              v-model:page-size="myAppsPage.pageSize"
-              :total="myAppsPage.total"
-              :show-size-changer="false"
-              :show-total="(total: number) => `共 ${total} 个应用`"
-              @change="loadMyApps"
-            />
-          </div>
-        </template>
       </section>
-
-      <!-- 精选案例 -->
-      <section class="section">
-        <div class="section-header">
-          <div class="section-title-group">
-            <h2 class="section-title">精选案例</h2>
-            <span class="saas-count-pill">{{ featuredAppsPage.total }}</span>
-          </div>
-          <p class="section-subtitle">探索优质应用示例，点击即可查看对话过程或在线预览</p>
-        </div>
-
-        <!-- 加载骨架屏 -->
-        <div v-if="loadingFeaturedApps" class="app-grid">
-          <div v-for="n in 3" :key="n" class="skeleton-card">
-            <div class="skeleton-preview" />
-            <div class="skeleton-body">
-              <a-skeleton active :paragraph="{ rows: 1 }" :title="{ width: '60%' }" />
-            </div>
-          </div>
-        </div>
-
-        <!-- 空数据状态 -->
-        <div v-else-if="featuredApps.length === 0" class="empty-state-card">
-          <a-empty description="暂无精选案例" />
-        </div>
-
-        <!-- 精选网格 -->
-        <template v-else>
-          <div class="app-grid">
-            <AppCard
-              v-for="app in featuredApps"
-              :key="app.id"
-              :app="app"
-              :featured="true"
-              @view-chat="viewChat"
-              @view-work="viewWork"
-            />
-          </div>
-          <div v-if="featuredAppsPage.total > 0" class="pagination-wrapper">
-            <a-pagination
-              v-model:current="featuredAppsPage.current"
-              v-model:page-size="featuredAppsPage.pageSize"
-              :total="featuredAppsPage.total"
-              :show-size-changer="false"
-              :show-total="(total: number) => `共 ${total} 个案例`"
-              @change="loadFeaturedApps"
-            />
-          </div>
-        </template>
-      </section>
+      <ApplicationSection
+        id="mine"
+        title="我的应用"
+        :guest="!isLoggedIn"
+        :apps="myApps"
+        :page="myAppsPage"
+        :busy="loadingMyApps"
+        :failed="mineError"
+        @reload="loadMyApps"
+        @page="loadMyApps"
+        @view-chat="viewChat"
+        @view-work="viewWork"
+      />
+      <ApplicationSection
+        id="featured"
+        title="精选案例"
+        featured
+        :apps="featuredApps"
+        :page="featuredAppsPage"
+        :busy="loadingFeaturedApps"
+        :failed="featuredError"
+        @reload="loadFeaturedApps"
+        @page="loadFeaturedApps"
+        @view-chat="viewChat"
+        @view-work="viewWork"
+      />
     </div>
   </div>
 </template>
 
 <style scoped>
 #homePage {
-  width: 100%;
-  background: var(--color-bg-canvas);
+  background: #fff;
+  min-height: 100%;
 }
-
-/* 顶部 Hero 区域 */
 .hero-band {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  border-bottom: 1px solid var(--color-border);
-  padding: 56px 24px 48px;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, #fff8f0, #fffcf7 70%, white);
+  padding: clamp(52px, 5vw, 78px) 22px 50px;
 }
-
+.threads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  fill: none;
+  stroke: #ef8556;
+  stroke-width: 1;
+  opacity: 0.32;
+  mask-image: linear-gradient(90deg, #000, transparent 29%, transparent 71%, #000);
+}
 .hero-container {
   max-width: 820px;
-  margin: 0 auto;
+  margin: auto;
   text-align: center;
 }
-
-.hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: var(--radius-full);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--color-primary-soft-border);
+h1 {
+  font-size: clamp(36px, 3.6vw, 56px);
+  line-height: 1.24;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+}
+h1 span,
+h1 svg {
   color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 18px;
 }
-
-.hero-title {
-  margin: 0 0 12px;
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-  color: var(--color-text-primary);
+h1 svg {
+  width: 0.66em;
+  position: absolute;
+  left: 100%;
+  top: -0.24em;
 }
-
-.hero-description {
-  margin: 0 0 32px;
+.hero-container p {
   font-size: 16px;
-  color: var(--color-text-muted);
-  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin: 14px auto 30px;
 }
-
-/* 提示词卡片 */
 .prompt-composer {
-  max-width: 760px;
-  margin: 0 auto 20px;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
-  padding: 14px 16px 12px;
-  text-align: left;
-  transition: var(--transition-base);
+  border: 1px solid #dbd7cf;
+  border-radius: 20px;
+  background: #fff;
+  padding: 20px 18px 16px;
+  box-shadow:
+    0 3px 7px #35241608,
+    0 14px 32px #6842210d;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
 }
-
 .prompt-composer:focus-within {
   border-color: var(--color-primary);
-  box-shadow: var(--focus-ring), var(--shadow-md);
+  box-shadow:
+    var(--focus-ring),
+    0 10px 28px #8d40100d;
 }
-
-.prompt-input {
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--color-text-primary);
-  padding: 4px 4px 8px;
+.prompt-input.ant-input {
+  font-size: 16px;
+  padding: 0 4px;
+  line-height: 1.75;
   resize: none;
-}
-
-.prompt-input:focus {
   box-shadow: none !important;
+  outline: none;
 }
-
+.composer-footer,
+.composer-meta,
+.template-label {
+  display: flex;
+  align-items: center;
+}
 .composer-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-border-subtle);
+  margin-top: 12px;
+  gap: 16px;
 }
-
-.composer-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--color-text-placeholder);
-}
-
+.composer-meta,
 .shortcut-hint {
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font: 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.composer-meta {
+  margin-right: auto;
+  gap: 10px;
+  padding-left: 5px;
+}
+.composer-meta .ant-btn {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+kbd {
+  font: 12px var(--font-sans);
   background: var(--color-bg-canvas);
   border: 1px solid var(--color-border);
-  color: var(--color-text-muted);
+  border-radius: 5px;
+  padding: 2px 5px;
 }
-
 .create-btn {
-  border-radius: var(--radius-md);
-  padding-inline: 18px;
-  height: 38px;
-  font-size: 14px;
-}
-
-/* 快捷模板 Chips */
-.quick-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.quick-chip {
+  height: 44px;
+  padding: 0 21px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: var(--transition-base);
-  box-shadow: var(--shadow-xs);
+  justify-content: center;
+  border-radius: 11px;
+  font-weight: 600;
+  font-size: 15px;
 }
-
-.quick-chip:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
+.create-btn :deep(.anticon-arrow-right) {
+  margin-left: 14px;
+  transition: transform 0.16s;
 }
-
-.quick-chip-icon {
-  font-size: 14px;
+.create-btn:hover :deep(.anticon-arrow-right) {
+  transform: translateX(3px);
 }
-
-/* 内容区 */
 .content-container {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 40px 24px 64px;
+  width: min(var(--page-width), calc(100% - 64px));
+  margin: auto;
+  padding: 12px 0 64px;
 }
-
-.section {
-  margin-bottom: 52px;
-}
-
-.section:last-child {
-  margin-bottom: 0;
-}
-
-.section-header {
-  margin-bottom: 20px;
-}
-
-.section-title-group {
+.content-container :deep(.section-header) {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
+  gap: 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin-bottom: 18px;
 }
-
-.section-title {
+.content-container :deep(h2) {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 650;
   color: var(--color-text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
 }
-
-.section-subtitle {
-  margin: 0;
-  font-size: 14px;
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.quick-chip {
+  display: block;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 15px;
+  overflow: hidden;
+  padding: 0;
+  background: white;
+  box-shadow: var(--shadow-xs);
+  border: 1px solid var(--color-border);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.quick-chip > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.quick-chip:hover,
+.quick-chip[aria-pressed='true'] {
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-primary-soft-border);
+}
+.quick-chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+}
+.quick-chip:hover {
+  transform: translateY(-3px);
+}
+.quick-chip:active {
+  transform: translateY(0);
+}
+.template-label {
+  padding: 15px 17px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 9px;
+  color: var(--color-text-primary);
+}
+.template-label .anticon {
+  font-size: 17px;
+  color: var(--color-text-secondary);
+}
+.template-label .arrow {
+  margin-left: auto;
+  transform: rotate(45deg);
   color: var(--color-text-muted);
 }
-
-.app-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+.quick-chip:hover .arrow {
+  color: var(--color-primary);
 }
-
-.empty-state-card {
-  background: var(--color-bg-surface);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  padding: 40px 20px;
+@media (max-width: 960px) {
+  .quick-actions {
+    gap: 13px;
+  }
+  .template-label {
+    padding: 13px 10px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .content-container {
+    width: calc(100% - 40px);
+  }
 }
-
-.skeleton-card {
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.skeleton-preview {
-  height: 184px;
-  background: var(--color-bg-subtle);
-}
-
-.skeleton-body {
-  padding: 16px;
-}
-
-.pagination-wrapper {
-  display: flex;
-  justify-content: center;
-  margin-top: 28px;
-}
-
-@media (max-width: 1023px) {
-  .app-grid {
+@media (max-width: 760px) {
+  .hero-band {
+    padding: 48px 16px 32px;
+  }
+  .hero-container p {
+    font-size: 14px;
+    margin: 12px auto 22px;
+  }
+  .content-container {
+    padding-top: 5px;
+    width: calc(100% - 32px);
+  }
+  .content-container :deep(h2) {
+    font-size: 18px;
+  }
+  .content-container :deep(.section-header) {
+    margin-bottom: 14px;
+    gap: 9px;
+    font-size: 12px;
+  }
+  .quick-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-@media (max-width: 640px) {
-  .hero-band {
-    padding: 36px 16px 32px;
-  }
-
-  .hero-title {
-    font-size: 28px;
-  }
-
-  .hero-description {
-    font-size: 14px;
-    margin-bottom: 24px;
-  }
-
   .shortcut-hint {
     display: none;
   }
-
-  .content-container {
-    padding: 28px 16px 40px;
+  .prompt-composer {
+    padding: 14px 12px 12px;
+    border-radius: 16px;
   }
-
-  .app-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
+  .composer-footer {
+    gap: 6px;
+  }
+  .composer-meta {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .create-btn {
+    padding: 0 14px;
+    height: 40px;
+    font-size: 14px;
+  }
+  .threads {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  h1 {
+    font-size: 7.5vw;
+  }
+  .hero-container p {
+    font-size: clamp(11px, 3.45vw, 14px);
+  }
+  .template-label {
+    font-size: 13px;
+  }
+  .template-label .anticon {
+    font-size: 15px;
+  }
+  .quick-chip {
+    border-radius: 12px;
+  }
+}
+@media (max-width: 385px) {
+  .template-label .arrow,
+  .composer-meta .anticon {
+    display: none;
+  }
+  .create-btn {
+    padding: 0 10px;
+  }
+  .create-btn :deep(.anticon-arrow-right) {
+    margin-left: 6px;
   }
 }
 </style>

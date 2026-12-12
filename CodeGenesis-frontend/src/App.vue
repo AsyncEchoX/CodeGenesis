@@ -5,19 +5,21 @@ import BasicLayout from '@/layouts/BasicLayout.vue'
 
 const themeConfig: ThemeConfig = {
   token: {
-    colorPrimary: '#2563EB',
-    colorInfo: '#2563EB',
-    colorSuccess: '#10B981',
-    colorWarning: '#D97706',
-    colorError: '#EF4444',
-    colorTextBase: '#0F172A',
-    colorBgLayout: '#F8FAFC',
+    colorPrimary: '#d34221',
+    colorInfo: '#d34221',
+    colorSuccess: '#13805a',
+    colorWarning: '#ab6408',
+    colorError: '#c7343b',
+    colorTextBase: '#1b1f25',
+    colorBgLayout: '#f8f8f6',
     colorBgContainer: '#FFFFFF',
-    colorBorder: '#E2E8F0',
-    colorBorderSecondary: '#F1F5F9',
-    borderRadius: 8,
+    colorBorder: '#e3e4e0',
+    colorBorderSecondary: '#f2f3f1',
+    borderRadius: 9,
+    controlHeight: 38,
+    colorTextPlaceholder: '#818791',
     fontFamily:
-      "'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif",
+      "'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif",
   },
   components: {
     Button: {

@@ -1,10 +1,10 @@
 <template>
   <div id="appChatPage">
     <!-- 顶部工作台工具栏 -->
-    <div class="header-bar">
+    <div class="header-bar" aria-label="应用操作">
       <div class="header-left">
         <a-tooltip title="返回首页">
-          <a-button type="text" class="back-btn" @click="goHome">
+          <a-button type="text" class="back-btn" aria-label="返回首页" @click="goHome">
             <template #icon>
               <ArrowLeftOutlined />
             </template>
@@ -14,12 +14,12 @@
         <h1 class="app-name" :title="appInfo?.appName || '网站生成器'">
           {{ appInfo?.appName || '网站生成器' }}
         </h1>
-        <a-tag v-if="appInfo?.codeGenType" color="blue" class="code-gen-type-tag">
+        <a-tag v-if="appInfo?.codeGenType" class="code-gen-type-tag">
           {{ formatCodeGenType(appInfo.codeGenType) }}
         </a-tag>
       </div>
       <div class="header-right">
-        <a-button type="default" @click="showAppDetail">
+        <a-button type="default" aria-label="应用详情" @click="showAppDetail">
           <template #icon>
             <InfoCircleOutlined />
           </template>
@@ -27,6 +27,7 @@
         </a-button>
         <a-button
           type="default"
+          aria-label="下载代码"
           @click="downloadCode"
           :loading="downloading"
           :disabled="!isOwner"
@@ -46,19 +47,46 @@
     </div>
 
     <!-- 双栏工作台主体 -->
-    <div class="main-content">
+    <div class="workspace-switch" role="group" aria-label="切换工作区">
+      <button type="button" :aria-pressed="activePane === 'chat'" @click="activePane = 'chat'">
+        <MessageOutlined /> 对话
+      </button>
+      <button
+        type="button"
+        :aria-pressed="activePane === 'preview'"
+        @click="activePane = 'preview'"
+      >
+        <DesktopOutlined /> 预览
+      </button>
+    </div>
+    <div class="main-content" :data-pane="activePane">
       <!-- 左侧对话区域 -->
       <section class="chat-section">
         <div class="panel-header">
-          <span class="panel-title">AI 对话工作区</span>
-          <span class="status-indicator" :class="{ 'status-indicator--busy': isGenerating }">
+          <span class="panel-title"><MessageOutlined /> AI 对话</span>
+          <span
+            role="status"
+            class="status-indicator"
+            :class="{ 'status-indicator--busy': isGenerating }"
+          >
             <span class="status-dot" />
             {{ isGenerating ? '生成中' : '就绪' }}
           </span>
         </div>
 
         <!-- 消息列表 -->
-        <div class="messages-container" ref="messagesContainer">
+        <div class="messages-container" ref="messagesContainer" role="log" aria-label="对话内容">
+          <a-skeleton v-if="!messages.length && loadingHistory" active :paragraph="{ rows: 3 }" />
+          <a-alert v-if="historyFailed" type="error" show-icon message="对话记录加载失败">
+            <template #action
+              ><a-button
+                size="small"
+                @click="messages.length ? loadMoreHistory() : fetchAppInfo()"
+                :loading="loadingHistory"
+                >重试</a-button
+              ></template
+            >
+          </a-alert>
           <!-- 加载更多历史 -->
           <div v-if="hasMoreHistory" class="load-more-container">
             <a-button type="link" @click="loadMoreHistory" :loading="loadingHistory" size="small">
@@ -142,8 +170,9 @@
                 :auto-size="{ minRows: 3, maxRows: 5 }"
                 :maxlength="1000"
                 :bordered="false"
-                @keydown.enter.prevent="sendMessage"
+                @keydown.enter.exact="handleSendKey"
                 :disabled="isGenerating || !isOwner"
+                aria-label="对话输入"
                 class="chat-textarea"
               />
             </a-tooltip>
@@ -154,17 +183,20 @@
               :auto-size="{ minRows: 3, maxRows: 5 }"
               :maxlength="1000"
               :bordered="false"
-              @keydown.enter.prevent="sendMessage"
+              @keydown.enter.exact="handleSendKey"
               :disabled="isGenerating"
+              aria-label="对话输入"
               class="chat-textarea"
             />
             <div class="input-actions">
-              <span class="input-hint">{{ isOwner ? 'Enter 发送' : '仅应用作者可对话' }}</span>
+              <span class="input-hint">{{
+                isOwner ? 'Enter 发送，Shift + Enter 换行' : '仅应用作者可对话'
+              }}</span>
               <a-button
                 type="primary"
                 @click="sendMessage"
                 :loading="isGenerating"
-                :disabled="!isOwner"
+                :disabled="!isOwner || !userInput.trim()"
               >
                 <template #icon>
                   <SendOutlined />
@@ -180,11 +212,7 @@
       <section class="preview-section">
         <div class="preview-header">
           <div class="preview-title-group">
-            <div class="window-dots" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
+            <DesktopOutlined />
             <h3>实时预览</h3>
             <span v-if="isEditMode" class="edit-mode-badge">编辑模式已开启</span>
           </div>
@@ -205,7 +233,7 @@
               <template #icon>
                 <ExportOutlined />
               </template>
-              新窗口打开
+              新窗口
             </a-button>
           </div>
         </div>
@@ -226,6 +254,7 @@
             v-else
             :src="previewUrl"
             class="preview-iframe"
+            title="应用实时预览"
             frameborder="0"
             @load="onIframeLoad"
           />
@@ -273,6 +302,8 @@ import { VisualEditor, type ElementInfo } from '@/utils/visualEditor'
 
 import {
   ArrowLeftOutlined,
+  MessageOutlined,
+  DesktopOutlined,
   CloudUploadOutlined,
   SendOutlined,
   ExportOutlined,
@@ -298,6 +329,8 @@ interface Message {
   createTime?: string
 }
 
+const activePane = ref<'chat' | 'preview'>('chat')
+const historyFailed = ref(false)
 const messages = ref<Message[]>([])
 const userInput = ref('')
 const isGenerating = ref(false)
@@ -327,6 +360,7 @@ const selectedElementInfo = ref<ElementInfo | null>(null)
 const visualEditor = new VisualEditor({
   onElementSelected: (elementInfo: ElementInfo) => {
     selectedElementInfo.value = elementInfo
+    if (elementInfo) activePane.value = 'chat'
   },
 })
 
@@ -355,6 +389,7 @@ const showAppDetail = () => {
 const loadChatHistory = async (isLoadMore = false) => {
   if (!appId.value || loadingHistory.value) return
   loadingHistory.value = true
+  historyFailed.value = false
   try {
     const params: API.listAppChatHistoryParams = {
       appId: appId.value as unknown as number,
@@ -391,8 +426,11 @@ const loadChatHistory = async (isLoadMore = false) => {
         hasMoreHistory.value = false
       }
       historyLoaded.value = true
+    } else {
+      historyFailed.value = true
     }
   } catch (error) {
+    historyFailed.value = true
     console.error('加载对话历史失败：', error)
     message.error('加载对话历史失败')
   } finally {
@@ -470,6 +508,12 @@ const sendInitialMessage = async (prompt: string) => {
   // 开始生成
   isGenerating.value = true
   await generateCode(prompt, aiMessageIndex)
+}
+
+const handleSendKey = (event: KeyboardEvent) => {
+  if (event.isComposing) return
+  event.preventDefault()
+  sendMessage()
 }
 
 // 发送消息
@@ -721,7 +765,7 @@ const deployApp = async () => {
   }
 }
 
-// 在新窗口打开预览
+// 在新窗口预览
 const openInNewTab = () => {
   if (previewUrl.value) {
     window.open(previewUrl.value, '_blank')
@@ -827,7 +871,7 @@ onUnmounted(() => {
 
 /* 顶部工作台工具栏 */
 .header-bar {
-  height: 56px;
+  height: 66px;
   flex-shrink: 0;
   display: flex;
   justify-content: space-between;
@@ -895,7 +939,7 @@ onUnmounted(() => {
 
 /* 左侧对话面板 */
 .chat-section {
-  flex: 2;
+  flex: 0 1 39%;
   min-width: 360px;
   max-width: 560px;
   display: flex;
@@ -908,6 +952,7 @@ onUnmounted(() => {
 }
 
 .panel-header {
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -952,7 +997,7 @@ onUnmounted(() => {
   min-height: 0;
   padding: 16px;
   overflow-y: auto;
-  scroll-behavior: smooth;
+  overscroll-behavior: contain;
 }
 
 .chat-empty-hint {
@@ -968,7 +1013,7 @@ onUnmounted(() => {
 }
 
 .message-item {
-  margin-bottom: 16px;
+  margin-bottom: 22px;
 }
 
 .message-item:last-child {
@@ -990,6 +1035,8 @@ onUnmounted(() => {
 }
 
 .message-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 10px 14px;
   line-height: 1.6;
   font-size: 14px;
@@ -998,8 +1045,8 @@ onUnmounted(() => {
 
 .user-message .message-content {
   max-width: 82%;
-  background: var(--color-primary);
-  color: #ffffff;
+  background: var(--color-primary-soft);
+  color: #542719;
   border-radius: 12px 12px 2px 12px;
   white-space: pre-wrap;
 }
@@ -1031,8 +1078,10 @@ onUnmounted(() => {
   font-size: 13px;
 }
 
-/* 选中元素提示框（修复：移出移动端媒体查询，桌面端正常生效） */
+/* 选中元素提示框 */
 .selected-element-alert {
+  max-height: 22%;
+  overflow-y: auto;
   margin: 0 16px 12px;
   border-radius: var(--radius-md);
   flex-shrink: 0;
@@ -1118,6 +1167,7 @@ onUnmounted(() => {
 }
 
 .chat-textarea:focus {
+  outline: none;
   box-shadow: none !important;
 }
 
@@ -1137,7 +1187,7 @@ onUnmounted(() => {
 
 /* 右侧实时预览区 */
 .preview-section {
-  flex: 3;
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1149,12 +1199,13 @@ onUnmounted(() => {
 }
 
 .preview-header {
+  min-height: 52px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--color-bg-canvas);
+  background: var(--color-bg-surface);
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
@@ -1163,19 +1214,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.window-dots {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.window-dots span {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
 }
 
 .preview-header h3 {
@@ -1260,62 +1298,157 @@ onUnmounted(() => {
   display: block;
 }
 
-/* 响应式适配 */
-@media (max-width: 1024px) {
-  #appChatPage {
-    height: auto;
-    overflow: visible;
+.panel-title .anticon,
+.preview-title-group .anticon {
+  color: var(--color-text-muted);
+  font-size: 16px;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-switch {
+  display: none;
+}
+.avatar-ai {
+  background: white;
+  border: 1px solid var(--color-border);
+  padding: 4px;
+  border-radius: 9px;
+}
+.input-hint {
+  color: var(--color-text-muted);
+}
+.preview-placeholder,
+.preview-loading {
+  padding: 24px;
+  text-align: center;
+  background-color: var(--color-bg-canvas);
+}
+.preview-actions .ant-btn,
+.input-actions .ant-btn {
+  min-height: 32px;
+}
+@media (max-width: 940px) {
+  .workspace-switch {
+    display: flex;
+    gap: 5px;
+    padding: 4px;
+    margin: 10px 12px 0;
+    border-radius: 10px;
+    background: #e9eae6;
   }
-
+  .workspace-switch button {
+    flex: 1;
+    border: 0;
+    border-radius: 8px;
+    min-height: 36px;
+    cursor: pointer;
+    color: var(--color-text-secondary);
+    background: transparent;
+  }
+  .workspace-switch button[aria-pressed='true'] {
+    background: white;
+    box-shadow: var(--shadow-xs);
+    font-weight: 600;
+    color: var(--color-primary);
+  }
+  .workspace-switch .anticon {
+    margin-right: 4px;
+  }
+  .main-content[data-pane='chat'] .preview-section,
+  .main-content[data-pane='preview'] .chat-section {
+    display: none;
+  }
   .main-content {
-    flex-direction: column;
-    overflow: visible;
+    padding: 10px 12px 12px;
   }
-
-  .chat-section {
-    max-width: none;
-    min-width: 0;
-    height: 540px;
-  }
-
+  .chat-section,
   .preview-section {
-    height: 560px;
+    min-width: 0;
+    max-width: none;
+    flex: 1;
+  }
+  .header-bar {
+    padding: 0 14px;
+    height: 58px;
+  }
+  .message-content {
+    max-width: calc(100% - 42px);
   }
 }
-
-@media (max-width: 768px) {
+@media (max-width: 680px) {
   .header-bar {
-    height: auto;
-    padding: 10px 16px;
-    flex-wrap: wrap;
-    gap: 10px;
+    gap: 6px;
+    padding: 0 10px;
   }
-
+  .header-left,
+  .header-right {
+    gap: 5px;
+  }
+  .header-left {
+    flex: 1;
+  }
   .app-name {
     font-size: 15px;
-    max-width: 160px;
   }
-
-  .header-right {
+  .header-divider,
+  .code-gen-type-tag,
+  .btn-label,
+  .edit-mode-badge {
+    display: none;
+  }
+  .header-right :deep(.ant-btn) {
+    padding-inline: 10px;
+  }
+  .header-right :deep(.anticon + span:not(.btn-label)) {
+    margin-left: 5px;
+  }
+  .messages-container {
+    padding: 14px 10px;
+  }
+  .chat-textarea {
+    font-size: 16px;
+  }
+  .input-container {
+    padding: 10px;
+  }
+  .input-actions {
     gap: 6px;
   }
-
-  .btn-label {
+  .input-actions .ant-btn {
+    flex-shrink: 0;
+  }
+  .preview-header {
+    padding: 9px 10px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .preview-actions {
+    gap: 5px;
+  }
+  .preview-title-group {
+    gap: 6px;
+  }
+  .preview-actions :deep(.ant-btn) {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .message-content {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .selected-element-alert {
+    margin: 0 10px 6px;
+  }
+}
+@media (max-width: 360px) {
+  .preview-title-group .anticon {
     display: none;
   }
-
-  .main-content {
-    padding: 12px;
-    gap: 12px;
-  }
-
-  .user-message .message-content,
-  .ai-message .message-content {
-    max-width: 88%;
-  }
-
-  .window-dots {
-    display: none;
+  .preview-actions :deep(.ant-btn) {
+    padding-inline: 5px;
   }
 }
 </style>

@@ -1,1 +1,5 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#4f46e5'/><text x='32' y='45' font-family='Arial' font-size='34' font-weight='bold' text-anchor='middle' fill='white'>C</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <path fill="#F45B32" d="M18 1.8a4 4 0 0 1 4 0l15.2 8.8L20 20.5 2.8 10.6z"/>
+  <path fill="#D63F1D" d="m2.8 10.6 8.7 5v9L28.8 34 22 38a4 4 0 0 1-4 0L4.8 30.4a4 4 0 0 1-2-3.5z"/>
+  <path fill="#FF8252" d="M20 20.5 37.2 10.6v9.6L28.8 25v9L20 29z"/>
+</svg>

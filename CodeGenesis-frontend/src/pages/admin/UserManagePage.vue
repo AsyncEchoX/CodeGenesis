@@ -5,9 +5,9 @@
       <div class="saas-page-header-left">
         <div class="saas-page-title-row">
           <h1 class="saas-page-title">用户管理</h1>
-          <span class="saas-count-pill">共 {{ total }} 位用户</span>
+          <span v-if="!failed" class="saas-count-pill">共 {{ total }} 位用户</span>
         </div>
-        <p class="saas-page-subtitle">查看、检索并管理平台注册用户与权限角色</p>
+        <p class="saas-page-subtitle">按账号或用户名检索，查看角色和注册时间</p>
       </div>
       <a-button :loading="loading" @click="fetchData">
         <template #icon>
@@ -19,22 +19,12 @@
 
     <!-- 搜索筛选栏 -->
     <div class="saas-filter-card">
-      <a-form layout="inline" :model="searchParams" class="saas-filter-form" @finish="doSearch">
+      <a-form layout="vertical" :model="searchParams" class="saas-filter-form" @finish="doSearch">
         <a-form-item label="账号">
-          <a-input
-            v-model:value="searchParams.userAccount"
-            placeholder="输入账号"
-            allow-clear
-            style="width: 180px"
-          />
+          <a-input v-model:value="searchParams.userAccount" placeholder="输入账号" allow-clear />
         </a-form-item>
         <a-form-item label="用户名">
-          <a-input
-            v-model:value="searchParams.userName"
-            placeholder="输入用户名"
-            allow-clear
-            style="width: 180px"
-          />
+          <a-input v-model:value="searchParams.userName" placeholder="输入用户名" allow-clear />
         </a-form-item>
         <a-form-item>
           <a-space>
@@ -53,17 +43,18 @@
     <!-- 数据表格 -->
     <div class="saas-table-card">
       <a-table
-        :columns="columns"
+        :columns="displayColumns"
         :data-source="data"
         :loading="loading"
         :pagination="pagination"
         :scroll="{ x: 1000 }"
         row-key="id"
+        :locale="{ emptyText: failed ? '加载失败，请点击刷新重试' : '暂无符合条件的记录' }"
         @change="doTableChange"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.dataIndex === 'id'">
-            <span class="saas-mono">{{ record.id }}</span>
+            <span class="saas-mono" :title="String(record.id)">{{ record.id }}</span>
           </template>
           <template v-else-if="column.dataIndex === 'userAvatar'">
             <a-avatar :src="record.userAvatar" :size="36" class="table-avatar">
@@ -90,7 +81,7 @@
               cancel-text="取消"
               @confirm="doDelete(record.id)"
             >
-              <a-button danger size="small">删除</a-button>
+              <a-button type="link" danger size="small">删除</a-button>
             </a-popconfirm>
           </template>
         </template>
@@ -100,6 +91,7 @@
 </template>
 
 <script lang="ts" setup>
+import { withCellLabels } from '@/utils/table'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { deleteUser, listUserVoByPage } from '@/api/userController.ts'
 import { message } from 'ant-design-vue'
@@ -110,7 +102,7 @@ const columns = [
   {
     title: 'ID',
     dataIndex: 'id',
-    width: 90,
+    width: 112,
     fixed: 'left' as const,
   },
   {
@@ -151,7 +143,9 @@ const columns = [
   },
 ]
 
-// 展示的数据
+const displayColumns = withCellLabels(columns)
+
+const failed = ref(false)
 const data = ref<API.UserVO[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -165,6 +159,7 @@ const searchParams = reactive<API.UserQueryRequest>({
 // 获取数据
 const fetchData = async () => {
   loading.value = true
+  failed.value = false
   try {
     const res = await listUserVoByPage({
       ...searchParams,
@@ -173,9 +168,11 @@ const fetchData = async () => {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
+      failed.value = true
       message.error('获取数据失败，' + res.data.message)
     }
   } catch (error) {
+    failed.value = true
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -190,6 +187,8 @@ const pagination = computed(() => {
     pageSize: searchParams.pageSize ?? 10,
     total: total.value,
     showSizeChanger: true,
+    showLessItems: true,
+    responsive: true,
     showTotal: (total: number) => `共 ${total} 条`,
   }
 })

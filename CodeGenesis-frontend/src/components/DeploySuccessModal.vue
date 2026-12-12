@@ -1,5 +1,5 @@
 <template>
-  <a-modal v-model:open="visible" title="部署成功" :footer="null" width="520px">
+  <a-modal v-model:open="visible" centered title="部署成功" :footer="null" width="520px">
     <div class="deploy-success">
       <div class="success-icon-badge">
         <CheckCircleFilled class="success-icon" />
@@ -10,7 +10,7 @@
         <a-input :value="deployUrl" readonly size="large" class="deploy-url-input">
           <template #suffix>
             <a-tooltip :title="copied ? '已复制' : '复制链接'">
-              <a-button type="text" size="small" @click="handleCopyUrl">
+              <a-button type="text" size="small" aria-label="复制链接" @click="handleCopyUrl">
                 <CheckOutlined v-if="copied" style="color: var(--color-success)" />
                 <CopyOutlined v-else />
               </a-button>
@@ -134,5 +134,6 @@ const handleClose = () => {
   display: flex;
   gap: 12px;
   justify-content: center;
+  flex-wrap: wrap;
 }
 </style>

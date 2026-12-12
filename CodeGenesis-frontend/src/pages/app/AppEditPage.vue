@@ -3,12 +3,12 @@
     <div class="saas-page-header">
       <div class="saas-page-header-left">
         <div class="saas-page-title-row">
-          <a-button type="text" class="back-btn" @click="goToChat">
+          <a-button type="text" class="back-btn" aria-label="返回对话" @click="goToChat">
             <template #icon>
               <ArrowLeftOutlined />
             </template>
           </a-button>
-          <h1 class="saas-page-title">编辑应用信息</h1>
+          <h1 class="saas-page-title">编辑应用</h1>
         </div>
         <p class="saas-page-subtitle">修改应用基础配置并查看实时生成与部署信息</p>
       </div>
@@ -89,7 +89,7 @@
           </div>
 
           <a-form-item class="form-actions-item">
-            <a-space :size="12">
+            <a-space wrap :size="12">
               <a-button type="primary" html-type="submit" :loading="submitting">
                 保存修改
               </a-button>
@@ -101,8 +101,8 @@
       </a-card>
 
       <!-- 应用信息展示 -->
-      <a-card title="应用信息" class="saas-card edit-card" style="margin-top: 20px">
-        <a-descriptions :column="{ xs: 1, sm: 2 }" bordered size="middle">
+      <a-card title="应用信息" class="saas-card edit-card">
+        <a-descriptions :column="1" bordered size="middle">
           <a-descriptions-item label="应用ID">
             <span class="saas-mono">{{ appInfo?.id }}</span>
           </a-descriptions-item>
@@ -298,7 +298,44 @@ onMounted(() => {
 
 <style scoped>
 .edit-page-shell {
-  max-width: 920px;
+  max-width: 1180px;
+}
+.edit-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(345px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.edit-card {
+  min-width: 0;
+}
+.edit-card :deep(.ant-descriptions-item-label) {
+  width: 96px;
+}
+.edit-card :deep(.ant-descriptions-item-content) {
+  padding: 14px;
+}
+@media (max-width: 930px) {
+  .edit-container {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .edit-card :deep(.ant-card-body) {
+    padding: 16px;
+  }
+  .edit-card :deep(.ant-descriptions-item-label),
+  .edit-card :deep(.ant-descriptions-item-content) {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .edit-card :deep(.ant-descriptions-item-label) {
+    width: 82px;
+  }
+  .saas-page-subtitle {
+    display: none;
+  }
 }
 
 .back-btn {
@@ -306,7 +343,7 @@ onMounted(() => {
 }
 
 .edit-card :deep(.ant-card-head) {
-  background: var(--color-bg-canvas);
+  font-size: 17px;
   border-bottom: 1px solid var(--color-border);
   font-weight: 600;
 }
