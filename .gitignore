@@ -1,0 +1,44 @@
+# Machine-specific settings and credentials
+.env
+.env.*
+!CodeGenesis-frontend/.env.development
+!CodeGenesis-frontend/.env.production
+!CodeGenesis-backend/CodeGenesis-frontend/.env.development
+!CodeGenesis-backend/CodeGenesis-frontend/.env.production
+application-local.*
+application-prod.*
+application-*.local.*
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.credentials
+.idea/
+.vscode/
+.DS_Store
+
+# Local storage, logs and generated applications
+docker/data/
+*.rdb
+*.aof
+*.dump
+*.sql.gz
+*.sql
+!CodeGenesis-backend/sql/create_table.sql
+*.log
+logs/
+tmp/
+.screenshots/
+*.bak
+*.zip
+
+# Build output
+target/
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo

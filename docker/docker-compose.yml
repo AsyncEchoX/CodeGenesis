@@ -1,0 +1,37 @@
+# codegenesis 本地开发中间件
+# 仅部署 Redis，MySQL 8 需另行提供
+# 启动：docker compose up -d
+# 停止：docker compose down（数据保留在 ./data/redis）
+name: codegenesis
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: codegenesis-redis
+    restart: unless-stopped
+    # 开启 AOF（每秒刷盘）+ RDB 快照，兼顾性能与可恢复性
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - "3600 1 300 100 60 10000"
+    ports:
+      # 只绑定本机回环地址，不暴露到局域网
+      - "127.0.0.1:6379:6379"
+    volumes:
+      # 数据持久化到宿主机，容器重建不丢数据
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
