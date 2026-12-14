@@ -63,7 +63,19 @@ const visible = computed({
 
 const handleCopyUrl = async () => {
   try {
-    await navigator.clipboard.writeText(props.deployUrl)
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(props.deployUrl)
+    } else {
+      const textarea = document.createElement('textarea')
+      textarea.value = props.deployUrl
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(textarea)
+      if (!ok) throw new Error('execCommand copy failed')
+    }
     copied.value = true
     message.success('链接已复制到剪贴板')
     setTimeout(() => {
@@ -71,7 +83,7 @@ const handleCopyUrl = async () => {
     }, 2000)
   } catch (error) {
     console.error('复制失败：', error)
-    message.error('复制失败')
+    message.error('复制失败，请手动复制输入框中的链接')
   }
 }
 

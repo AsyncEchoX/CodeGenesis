@@ -3,8 +3,7 @@ package com.codegenesis.platform.exception;
 import cn.hutool.json.JSONUtil;
 import com.codegenesis.platform.common.BaseResponse;
 import com.codegenesis.platform.common.ResultUtils;
-import com.codegenesis.platform.exception.BusinessException;
-import com.codegenesis.platform.exception.ErrorCode;
+import dev.langchain4j.guardrail.GuardrailException;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,6 +35,28 @@ public class GlobalExceptionHandler {
         }
         // 对于普通请求，返回标准 JSON 响应
         return ResultUtils.error(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * AI 输入/输出安全护轨拦截异常，归类为参数错误并透出具体原因
+     */
+    @ExceptionHandler(GuardrailException.class)
+    public BaseResponse<?> guardrailExceptionHandler(GuardrailException e) {
+        String rawMsg = e.getMessage();
+        String userMsg = "输入内容未通过安全校验，请修改后重试";
+        if (rawMsg != null) {
+            int idx = rawMsg.indexOf("failed with this message: ");
+            if (idx >= 0) {
+                userMsg = rawMsg.substring(idx + "failed with this message: ".length()).trim();
+            } else if (!rawMsg.isBlank()) {
+                userMsg = rawMsg.trim();
+            }
+        }
+        log.warn("GuardrailException: {}", userMsg);
+        if (handleSseError(ErrorCode.PARAMS_ERROR.getCode(), userMsg)) {
+            return null;
+        }
+        return ResultUtils.error(ErrorCode.PARAMS_ERROR, userMsg);
     }
 
     @ExceptionHandler(RuntimeException.class)

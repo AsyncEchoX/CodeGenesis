@@ -1,5 +1,7 @@
 package com.codegenesis.platform.common;
 
+import com.codegenesis.platform.exception.ErrorCode;
+import com.codegenesis.platform.exception.ThrowUtils;
 import lombok.Data;
 
 /**
@@ -27,4 +29,12 @@ public class PageRequest {
      * 排序顺序（默认降序）
      */
     private String sortOrder = "descend";
+
+    /**
+     * 校验基础分页参数
+     */
+    public void checkParam() {
+        ThrowUtils.throwIf(pageNum < 1, ErrorCode.PARAMS_ERROR, "页号必须大于等于 1");
+        ThrowUtils.throwIf(pageSize < 1 || pageSize > 50, ErrorCode.PARAMS_ERROR, "每页数量必须在 1~50 之间");
+    }
 }

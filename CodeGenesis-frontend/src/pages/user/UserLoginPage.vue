@@ -10,7 +10,10 @@
       <a-form-item
         label="账号"
         name="userAccount"
-        :rules="[{ required: true, message: '请输入账号' }]"
+        :rules="[
+          { required: true, message: '请输入账号' },
+          { min: 4, message: '账号长度不能小于 4 位' },
+        ]"
       >
         <a-input
           v-model:value="formState.userAccount"
@@ -51,7 +54,9 @@
       </a-form-item>
       <div class="tips">
         <span>还没有账号？</span>
-        <RouterLink to="/user/register" class="auth-link">立即注册</RouterLink>
+        <RouterLink :to="{ path: '/user/register', query: route.query }" class="auth-link"
+          >立即注册</RouterLink
+        >
       </div>
     </a-form>
   </AuthPanel>
@@ -62,7 +67,7 @@ import AuthPanel from '@/components/AuthPanel.vue'
 import { reactive, ref } from 'vue'
 import { userLogin } from '@/api/userController.ts'
 import { useLoginUserStore } from '@/stores/loginUser.ts'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { UserOutlined, LockOutlined } from '@ant-design/icons-vue'
 
@@ -71,6 +76,7 @@ const formState = reactive<API.UserLoginRequest>({
   userPassword: '',
 })
 
+const route = useRoute()
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
 const submitting = ref(false)
@@ -87,10 +93,10 @@ const handleSubmit = async (values: API.UserLoginRequest) => {
     if (res.data.code === 0 && res.data.data) {
       await loginUserStore.fetchLoginUser()
       message.success('登录成功')
-      router.push({
-        path: '/',
-        replace: true,
-      })
+      const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+      const safeRedirect =
+        rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/'
+      await router.replace(safeRedirect)
     } else {
       message.error('登录失败，' + res.data.message)
     }

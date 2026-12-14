@@ -43,6 +43,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -52,6 +53,10 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "appName", "codeGenType", "priority", "deployedTime", "editTime", "createTime", "updateTime"
+    );
 
     @Value("${code.deploy-host:http://localhost}")
     private String deployHost;
@@ -97,21 +102,22 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         }
         // 5. 在调用 AI 前，先保存用户消息到数据库中
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
-        // 6. 设置监控上下文（用户 ID 和应用 ID）
+        // 6. 设置监控上下文（用户 ID 和应用 ID），并在当前请求线程退出前及时清理，防止 ThreadLocal 串线泄漏
         MonitorContextHolder.setContext(
                 MonitorContext.builder()
                         .userId(loginUser.getId().toString())
                         .appId(appId.toString())
                         .build()
         );
-        // 7. 调用 AI 生成代码（流式）
-        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
-        // 8. 收集 AI 响应的内容，并且在完成后保存记录到对话历史
-        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum)
-                .doFinally(signalType -> {
-                    // 流结束时清理（无论成功/失败/取消）
-                    MonitorContextHolder.clearContext();
-                });
+        try {
+            // 7. 调用 AI 生成代码（流式）
+            Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+            // 8. 收集 AI 响应的内容，并且在完成后保存记录到对话历史
+            return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum)
+                    .doFinally(signalType -> MonitorContextHolder.clearContext());
+        } finally {
+            MonitorContextHolder.clearContext();
+        }
     }
 
     @Override
@@ -203,16 +209,24 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
      */
     @Override
     public void generateAppScreenshotAsync(Long appId, String appUrl) {
-        // 使用虚拟线程并执行
+        // 使用虚拟线程并执行，捕获未配置 COS 或网络异常，避免虚拟线程未捕获异常崩溃或写入空封面
         Thread.startVirtualThread(() -> {
-            // 调用截图服务生成截图并上传
-            String screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl);
-            // 更新数据库的封面
-            App updateApp = new App();
-            updateApp.setId(appId);
-            updateApp.setCover(screenshotUrl);
-            boolean updated = this.updateById(updateApp);
-            ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "更新应用封面字段失败");
+            try {
+                String screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl);
+                if (StrUtil.isBlank(screenshotUrl)) {
+                    log.warn("应用 {} 截图未上传（可能未配置 COS），跳过更新封面", appId);
+                    return;
+                }
+                App updateApp = new App();
+                updateApp.setId(appId);
+                updateApp.setCover(screenshotUrl);
+                boolean updated = this.updateById(updateApp);
+                if (!updated) {
+                    log.warn("更新应用 {} 封面字段失败", appId);
+                }
+            } catch (Exception e) {
+                log.warn("异步生成应用 {} 截图封面跳过或失败: {}", appId, e.getMessage());
+            }
         });
     }
 
@@ -241,13 +255,16 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         // 批量获取用户信息，避免 N+1 查询问题
         Set<Long> userIds = appList.stream()
                 .map(App::getUserId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, UserVO> userVOMap = userService.listByIds(userIds).stream()
-                .collect(Collectors.toMap(User::getId, userService::getUserVO));
+        Map<Long, UserVO> userVOMap = CollUtil.isEmpty(userIds)
+                ? Map.of()
+                : userService.listByIds(userIds).stream()
+                        .collect(Collectors.toMap(User::getId, userService::getUserVO, (a, b) -> a));
         return appList.stream().map(app -> {
-            AppVO appVO = getAppVO(app);
-            UserVO userVO = userVOMap.get(app.getUserId());
-            appVO.setUser(userVO);
+            AppVO appVO = new AppVO();
+            BeanUtil.copyProperties(app, appVO);
+            appVO.setUser(userVOMap.get(app.getUserId()));
             return appVO;
         }).collect(Collectors.toList());
     }
@@ -267,16 +284,21 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         Long userId = appQueryRequest.getUserId();
         String sortField = appQueryRequest.getSortField();
         String sortOrder = appQueryRequest.getSortOrder();
-        return QueryWrapper.create()
+        QueryWrapper queryWrapper = QueryWrapper.create()
                 .eq("id", id)
-                .like("appName", appName)
-                .like("cover", cover)
-                .like("initPrompt", initPrompt)
-                .eq("codeGenType", codeGenType)
-                .eq("deployKey", deployKey)
+                .like("appName", appName, StrUtil.isNotBlank(appName))
+                .like("cover", cover, StrUtil.isNotBlank(cover))
+                .like("initPrompt", initPrompt, StrUtil.isNotBlank(initPrompt))
+                .eq("codeGenType", codeGenType, StrUtil.isNotBlank(codeGenType))
+                .eq("deployKey", deployKey, StrUtil.isNotBlank(deployKey))
                 .eq("priority", priority)
-                .eq("userId", userId)
-                .orderBy(sortField, "ascend".equals(sortOrder));
+                .eq("userId", userId);
+        if (StrUtil.isNotBlank(sortField)) {
+            ThrowUtils.throwIf(!ALLOWED_SORT_FIELDS.contains(sortField), ErrorCode.PARAMS_ERROR, "非法排序字段");
+            boolean isAsc = "ascend".equalsIgnoreCase(sortOrder) || "asc".equalsIgnoreCase(sortOrder);
+            queryWrapper.orderBy(sortField, isAsc);
+        }
+        return queryWrapper;
     }
 
     /**

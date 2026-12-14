@@ -11,8 +11,8 @@
         </text>
         <path d="M192 32h14v2h-14zm22 0h14v2h-14zm22 0h14v2h-14z" opacity=".6" />
       </g>
-      <clipPath id="journal"><rect x="42" y="45" width="216" height="84" rx="3" /></clipPath>
-      <g clip-path="url(#journal)">
+      <clipPath :id="clipId"><rect x="42" y="45" width="216" height="84" rx="3" /></clipPath>
+      <g :clip-path="`url(#${clipId})`">
         <path fill="#f3dab1" d="M42 45h216v84H42z" />
         <circle cx="198" cy="70" r="17" fill="#fffcda" />
         <path fill="#c7b994" d="m42 77 18-10 23 9 23-2 30 13 24-5 17-6 27 11 32-16 22 6v53H42z" />
@@ -168,5 +168,8 @@
   </svg>
 </template>
 <script setup lang="ts">
+import { useId } from 'vue'
+
 defineProps<{ kind: 'blog' | 'company' | 'shop' | 'portfolio' }>()
+const clipId = `journal-${useId()}`
 </script>

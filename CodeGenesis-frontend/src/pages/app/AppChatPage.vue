@@ -30,14 +30,19 @@
           aria-label="下载代码"
           @click="downloadCode"
           :loading="downloading"
-          :disabled="!isOwner"
+          :disabled="!isOwner || isGenerating"
         >
           <template #icon>
             <DownloadOutlined />
           </template>
           <span class="btn-label">下载代码</span>
         </a-button>
-        <a-button type="primary" @click="deployApp" :loading="deploying">
+        <a-button
+          type="primary"
+          @click="deployApp"
+          :loading="deploying"
+          :disabled="!isOwner || isGenerating"
+        >
           <template #icon>
             <CloudUploadOutlined />
           </template>
@@ -94,16 +99,25 @@
             </a-button>
           </div>
 
-          <div v-if="messages.length === 0 && historyLoaded" class="chat-empty-hint">
+          <div v-if="!canViewHistory && historyLoaded" class="chat-empty-hint">
+            <p>仅应用作者与管理员可查看该应用的对话记录。</p>
+          </div>
+          <div v-else-if="messages.length === 0 && historyLoaded" class="chat-empty-hint">
             <p>发送需求描述，AI 将为你生成并实时预览网页应用。</p>
           </div>
 
-          <div v-for="(msg, index) in messages" :key="index" class="message-item">
+          <div v-for="msg in messages" :key="msg.id" class="message-item">
             <div v-if="msg.type === 'user'" class="user-message">
               <div class="message-content">{{ msg.content }}</div>
               <div class="message-avatar">
-                <a-avatar :src="loginUserStore.loginUser.userAvatar" :size="32" class="avatar-user">
-                  {{ loginUserStore.loginUser.userName?.charAt(0) || 'U' }}
+                <a-avatar
+                  :src="appInfo?.user?.userAvatar || loginUserStore.loginUser.userAvatar"
+                  :size="32"
+                  class="avatar-user"
+                >
+                  {{
+                    (appInfo?.user?.userName || loginUserStore.loginUser.userName)?.charAt(0) || 'U'
+                  }}
                 </a-avatar>
               </div>
             </div>
@@ -139,8 +153,14 @@
                 <span v-if="selectedElementInfo.id" class="element-id">
                   #{{ selectedElementInfo.id }}
                 </span>
-                <span v-if="selectedElementInfo.className" class="element-class">
-                  .{{ selectedElementInfo.className.split(' ').filter(Boolean).join('.') }}
+                <span
+                  v-if="
+                    typeof selectedElementInfo.className === 'string' &&
+                    selectedElementInfo.className.trim()
+                  "
+                  class="element-class"
+                >
+                  .{{ selectedElementInfo.className.trim().split(/\s+/).filter(Boolean).join('.') }}
                 </span>
               </div>
               <div class="element-details">
@@ -218,7 +238,7 @@
           </div>
           <div class="preview-actions">
             <a-button
-              v-if="isOwner && previewUrl"
+              v-if="isOwner && previewUrl && previewReady"
               size="small"
               :type="isEditMode ? 'primary' : 'default'"
               @click="toggleEditMode"
@@ -228,6 +248,17 @@
                 <EditOutlined />
               </template>
               {{ isEditMode ? '退出编辑' : '编辑模式' }}
+            </a-button>
+            <a-button
+              v-if="previewUrl || previewUnavailable"
+              size="small"
+              aria-label="刷新预览"
+              @click="updatePreview(true)"
+            >
+              <template #icon>
+                <ReloadOutlined />
+              </template>
+              刷新
             </a-button>
             <a-button v-if="previewUrl" size="small" @click="openInNewTab">
               <template #icon>
@@ -239,16 +270,26 @@
         </div>
 
         <div class="preview-content">
-          <div v-if="!previewUrl && !isGenerating" class="preview-placeholder">
+          <div v-if="isGenerating" class="preview-loading">
+            <a-spin size="large" />
+            <p>正在生成网站并构建预览...</p>
+          </div>
+          <div v-else-if="previewUnavailable" class="preview-placeholder">
+            <div class="placeholder-icon-box">
+              <GlobalOutlined />
+            </div>
+            <h4>预览尚未就绪</h4>
+            <p>应用代码尚未生成完成或构建产物暂不可用，可稍后重新检查</p>
+            <a-button size="small" style="margin-top: 12px" @click="updatePreview(true)">
+              重新检查
+            </a-button>
+          </div>
+          <div v-else-if="!previewUrl" class="preview-placeholder">
             <div class="placeholder-icon-box">
               <GlobalOutlined />
             </div>
             <h4>等待生成预览</h4>
             <p>网站文件生成完成后将在这里自动展示</p>
-          </div>
-          <div v-else-if="isGenerating" class="preview-loading">
-            <a-spin size="large" />
-            <p>正在生成网站并构建预览...</p>
           </div>
           <iframe
             v-else
@@ -281,7 +322,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, nextTick, onUnmounted, computed } from 'vue'
+import { ref, onMounted, nextTick, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useLoginUserStore } from '@/stores/loginUser'
@@ -311,6 +352,7 @@ import {
   DownloadOutlined,
   EditOutlined,
   GlobalOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons-vue'
 
 const route = useRoute()
@@ -323,11 +365,15 @@ const appId = ref<string>('')
 
 // 对话相关
 interface Message {
+  id: string
   type: 'user' | 'ai'
   content: string
   loading?: boolean
   createTime?: string
 }
+
+let localMsgSeq = 0
+const nextLocalMsgId = () => `local-${Date.now()}-${++localMsgSeq}`
 
 const activePane = ref<'chat' | 'preview'>('chat')
 const historyFailed = ref(false)
@@ -335,6 +381,23 @@ const messages = ref<Message[]>([])
 const userInput = ref('')
 const isGenerating = ref(false)
 const messagesContainer = ref<HTMLElement>()
+const hasAutoSentInitialPrompt = ref(false)
+
+// SSE 连接与定时器生命周期管理
+let activeEventSource: EventSource | null = null
+let previewUpdateTimer: number | null = null
+
+const cleanupStreamAndTimers = () => {
+  if (activeEventSource) {
+    activeEventSource.close()
+    activeEventSource = null
+  }
+  if (previewUpdateTimer !== null) {
+    window.clearTimeout(previewUpdateTimer)
+    previewUpdateTimer = null
+  }
+  isGenerating.value = false
+}
 
 // 对话历史相关
 const loadingHistory = ref(false)
@@ -345,6 +408,7 @@ const historyLoaded = ref(false)
 // 预览相关
 const previewUrl = ref('')
 const previewReady = ref(false)
+const previewUnavailable = ref(false)
 
 // 部署相关
 const deploying = ref(false)
@@ -364,13 +428,25 @@ const visualEditor = new VisualEditor({
   },
 })
 
-// 权限相关
+// 权限相关（严格校验非空 ID，避免未登录时 undefined === undefined 误判为作者）
 const isOwner = computed(() => {
-  return appInfo.value?.userId === loginUserStore.loginUser.id
+  return Boolean(
+    loginUserStore.loginUser.id &&
+      appInfo.value?.userId &&
+      String(appInfo.value.userId) === String(loginUserStore.loginUser.id),
+  )
 })
 
 const isAdmin = computed(() => {
   return loginUserStore.loginUser.userRole === 'admin'
+})
+
+const isFeaturedApp = computed(() => {
+  return (appInfo.value?.priority ?? 0) >= 99
+})
+
+const canViewHistory = computed(() => {
+  return isOwner.value || isAdmin.value || isFeaturedApp.value
 })
 
 // 应用详情相关
@@ -388,11 +464,19 @@ const showAppDetail = () => {
 // 加载对话历史
 const loadChatHistory = async (isLoadMore = false) => {
   if (!appId.value || loadingHistory.value) return
+  if (!canViewHistory.value) {
+    historyLoaded.value = true
+    hasMoreHistory.value = false
+    return
+  }
   loadingHistory.value = true
   historyFailed.value = false
+  const container = messagesContainer.value
+  const prevScrollHeight = isLoadMore && container ? container.scrollHeight : 0
+  const prevScrollTop = isLoadMore && container ? container.scrollTop : 0
   try {
     const params: API.listAppChatHistoryParams = {
-      appId: appId.value as unknown as number,
+      appId: appId.value,
       pageSize: 10,
     }
     // 如果是加载更多，传递最后一条消息的创建时间作为游标
@@ -406,16 +490,20 @@ const loadChatHistory = async (isLoadMore = false) => {
         // 将对话历史转换为消息格式，并按时间正序排列（老消息在前）
         const historyMessages: Message[] = chatHistories
           .map((chat) => ({
+            id: chat.id ? `db-${chat.id}` : nextLocalMsgId(),
             type: (chat.messageType === 'user' ? 'user' : 'ai') as 'user' | 'ai',
             content: chat.message || '',
             createTime: chat.createTime,
           }))
-          .reverse() // 反转数组，让老消息在前
+          .reverse()
         if (isLoadMore) {
-          // 加载更多时，将历史消息添加到开头
           messages.value.unshift(...historyMessages)
+          await nextTick()
+          if (messagesContainer.value) {
+            messagesContainer.value.scrollTop =
+              messagesContainer.value.scrollHeight - prevScrollHeight + prevScrollTop
+          }
         } else {
-          // 初始加载，直接设置消息列表
           messages.value = historyMessages
         }
         // 更新游标
@@ -423,6 +511,9 @@ const loadChatHistory = async (isLoadMore = false) => {
         // 检查是否还有更多历史
         hasMoreHistory.value = chatHistories.length === 10
       } else {
+        if (!isLoadMore) {
+          messages.value = []
+        }
         hasMoreHistory.value = false
       }
       historyLoaded.value = true
@@ -443,60 +534,80 @@ const loadMoreHistory = async () => {
   await loadChatHistory(true)
 }
 
+// 仅刷新应用元信息（不覆盖当前已分页加载的对话消息列表）
+const refreshAppMetadata = async () => {
+  if (!appId.value) return
+  try {
+    const res = await getAppVoById({ id: appId.value })
+    if (res.data.code === 0 && res.data.data) {
+      appInfo.value = res.data.data
+    }
+  } catch (error) {
+    console.warn('刷新应用元信息失败：', error)
+  }
+}
+
 // 获取应用信息
 const fetchAppInfo = async () => {
-  const id = route.params.id as string
-  if (!id) {
-    message.error('应用ID不存在')
-    router.push('/')
+  const id = String(route.params.id ?? '').trim()
+  if (!/^\d+$/.test(id)) {
+    message.error('应用ID无效')
+    await router.replace('/')
     return
   }
 
   appId.value = id
 
   try {
-    const res = await getAppVoById({ id: id as unknown as number })
+    const res = await getAppVoById({ id })
     if (res.data.code === 0 && res.data.data) {
       appInfo.value = res.data.data
 
-      // 先加载对话历史
+      // 先加载对话历史（针对作者、管理员或公开精选应用）
       await loadChatHistory()
-      // 如果有至少2条对话记录，展示对应的网站
-      if (messages.value.length >= 2) {
-        updatePreview()
+      // 如果已有生成记录、已部署或属于精选案例，探测并展示预览
+      if (
+        messages.value.length >= 2 ||
+        Boolean(appInfo.value.deployKey) ||
+        isFeaturedApp.value ||
+        !canViewHistory.value
+      ) {
+        await updatePreview(false)
       }
-      // 检查是否需要自动发送初始提示词
-      // 只有在是自己的应用且没有对话历史时才自动发送
+      // 只有在是自己的应用且首次无对话历史时才自动发送初始提示词
       if (
         appInfo.value.initPrompt &&
         isOwner.value &&
         messages.value.length === 0 &&
-        historyLoaded.value
+        historyLoaded.value &&
+        !historyFailed.value &&
+        !hasAutoSentInitialPrompt.value
       ) {
+        hasAutoSentInitialPrompt.value = true
         await sendInitialMessage(appInfo.value.initPrompt)
       }
     } else {
-      message.error('获取应用信息失败')
-      router.push('/')
+      message.error(res.data.message || '获取应用信息失败')
+      await router.replace('/')
     }
   } catch (error) {
     console.error('获取应用信息失败：', error)
     message.error('获取应用信息失败')
-    router.push('/')
+    await router.replace('/')
   }
 }
 
 // 发送初始消息
 const sendInitialMessage = async (prompt: string) => {
-  // 添加用户消息
   messages.value.push({
+    id: nextLocalMsgId(),
     type: 'user',
     content: prompt,
   })
 
-  // 添加AI消息占位符
   const aiMessageIndex = messages.value.length
   messages.value.push({
+    id: nextLocalMsgId(),
     type: 'ai',
     content: '',
     loading: true,
@@ -505,7 +616,6 @@ const sendInitialMessage = async (prompt: string) => {
   await nextTick()
   scrollToBottom()
 
-  // 开始生成
   isGenerating.value = true
   await generateCode(prompt, aiMessageIndex)
 }
@@ -523,7 +633,6 @@ const sendMessage = async () => {
   }
 
   let msgContent = userInput.value.trim()
-  // 如果有选中的元素，将元素信息添加到提示词中
   if (selectedElementInfo.value) {
     let elementContext = `\n\n选中元素信息：`
     if (selectedElementInfo.value.pagePath) {
@@ -536,23 +645,23 @@ const sendMessage = async () => {
     msgContent += elementContext
   }
   userInput.value = ''
-  // 添加用户消息（包含元素信息）
   messages.value.push({
+    id: nextLocalMsgId(),
     type: 'user',
     content: msgContent,
   })
 
-  // 发送消息后，清除选中元素并退出编辑模式
   if (selectedElementInfo.value) {
     clearSelectedElement()
     if (isEditMode.value) {
-      toggleEditMode()
+      visualEditor.disableEditMode()
+      isEditMode.value = false
     }
   }
 
-  // 添加AI消息占位符
   const aiMessageIndex = messages.value.length
   messages.value.push({
+    id: nextLocalMsgId(),
     type: 'ai',
     content: '',
     loading: true,
@@ -561,114 +670,128 @@ const sendMessage = async () => {
   await nextTick()
   scrollToBottom()
 
-  // 开始生成
   isGenerating.value = true
   await generateCode(msgContent, aiMessageIndex)
 }
 
 // 生成代码 - 使用 EventSource 处理流式响应
 const generateCode = async (userMessage: string, aiMessageIndex: number) => {
-  let eventSource: EventSource | null = null
+  if (activeEventSource) {
+    activeEventSource.close()
+    activeEventSource = null
+  }
   let streamCompleted = false
+  const currentStreamAppId = appId.value
+
+  const closeCurrentStream = (es: EventSource | null) => {
+    streamCompleted = true
+    if (es) {
+      es.close()
+    }
+    if (activeEventSource === es) {
+      activeEventSource = null
+    }
+  }
 
   try {
-    // 获取 axios 配置的 baseURL
-    const baseURL = request.defaults.baseURL || API_BASE_URL
+    const baseURL = (request.defaults.baseURL || API_BASE_URL).replace(/\/+$/, '')
 
-    // 构建URL参数
     const params = new URLSearchParams({
-      appId: appId.value || '',
+      appId: currentStreamAppId || '',
       message: userMessage,
     })
 
     const url = `${baseURL}/app/chat/gen/code?${params}`
 
-    // 创建 EventSource 连接
-    eventSource = new EventSource(url, {
+    const eventSource = new EventSource(url, {
       withCredentials: true,
     })
+    activeEventSource = eventSource
 
     let fullContent = ''
 
-    // 处理接收到的消息
     eventSource.onmessage = function (event) {
-      if (streamCompleted) return
+      if (streamCompleted || appId.value !== currentStreamAppId) return
 
       try {
-        // 解析JSON包装的数据
         const parsed = JSON.parse(event.data)
         const content = parsed.d
 
-        // 拼接内容
         if (content !== undefined && content !== null) {
           fullContent += content
-          messages.value[aiMessageIndex].content = fullContent
-          messages.value[aiMessageIndex].loading = false
+          if (messages.value[aiMessageIndex]) {
+            messages.value[aiMessageIndex].content = fullContent
+            messages.value[aiMessageIndex].loading = false
+          }
           scrollToBottom()
         }
       } catch (error) {
         console.error('解析消息失败:', error)
+        closeCurrentStream(eventSource)
         handleError(error, aiMessageIndex)
       }
     }
 
-    // 处理done事件
     eventSource.addEventListener('done', function () {
       if (streamCompleted) return
-
-      streamCompleted = true
+      closeCurrentStream(eventSource)
       isGenerating.value = false
-      eventSource?.close()
 
-      // 延迟更新预览，确保后端已完成处理
-      setTimeout(async () => {
-        await fetchAppInfo()
-        updatePreview()
-      }, 1000)
+      if (appId.value !== currentStreamAppId) return
+      previewUpdateTimer = window.setTimeout(async () => {
+        previewUpdateTimer = null
+        if (appId.value !== currentStreamAppId) return
+        await refreshAppMetadata()
+        await updatePreview(true)
+      }, 400)
     })
 
-    // 处理business-error事件（后端限流等错误）
     eventSource.addEventListener('business-error', function (event: MessageEvent) {
       if (streamCompleted) return
+      closeCurrentStream(eventSource)
+      isGenerating.value = false
 
       try {
         const errorData = JSON.parse(event.data)
         console.error('SSE业务错误事件:', errorData)
 
-        // 显示具体的错误信息
         const errorMessage = errorData.message || '生成过程中出现错误'
-        messages.value[aiMessageIndex].content = `❌ ${errorMessage}`
-        messages.value[aiMessageIndex].loading = false
+        if (messages.value[aiMessageIndex]) {
+          messages.value[aiMessageIndex].content = fullContent
+            ? `${fullContent}\n\n❌ ${errorMessage}`
+            : `❌ ${errorMessage}`
+          messages.value[aiMessageIndex].loading = false
+        }
         message.error(errorMessage)
-
-        streamCompleted = true
-        isGenerating.value = false
-        eventSource?.close()
+        if (errorData.code === 40100) {
+          router.push({ path: '/user/login', query: { redirect: route.fullPath } })
+        }
       } catch (parseError) {
         console.error('解析错误事件失败:', parseError, '原始数据:', event.data)
         handleError(new Error('服务器返回错误'), aiMessageIndex)
       }
     })
 
-    // 处理错误
     eventSource.onerror = function () {
-      if (streamCompleted || !isGenerating.value) return
-      // 检查是否是正常的连接关闭
-      if (eventSource?.readyState === EventSource.CONNECTING) {
-        streamCompleted = true
-        isGenerating.value = false
-        eventSource?.close()
+      if (streamCompleted) return
+      closeCurrentStream(eventSource)
+      if (appId.value !== currentStreamAppId) return
 
-        setTimeout(async () => {
-          await fetchAppInfo()
-          updatePreview()
-        }, 1000)
+      if (fullContent) {
+        isGenerating.value = false
+        if (messages.value[aiMessageIndex]) {
+          messages.value[aiMessageIndex].content = `${fullContent}\n\n⚠️ 流式连接已中断，若预览未更新请重试。`
+          messages.value[aiMessageIndex].loading = false
+        }
+        message.warning('生成连接中断，请检查预览结果')
+        updatePreview(true)
       } else {
         handleError(new Error('SSE连接错误'), aiMessageIndex)
       }
     }
   } catch (error) {
     console.error('创建 EventSource 失败：', error)
+    closeCurrentStream(activeEventSource)
     handleError(error, aiMessageIndex)
   }
 }
@@ -676,19 +799,46 @@ const generateCode = async (userMessage: string, aiMessageIndex: number) => {
 // 错误处理函数
 const handleError = (error: unknown, aiMessageIndex: number) => {
   console.error('生成代码失败：', error)
-  messages.value[aiMessageIndex].content = '抱歉，生成过程中出现了错误，请重试。'
-  messages.value[aiMessageIndex].loading = false
+  if (messages.value[aiMessageIndex]) {
+    messages.value[aiMessageIndex].content = '抱歉，生成过程中出现了错误，请重试。'
+    messages.value[aiMessageIndex].loading = false
+  }
   message.error('生成失败，请重试')
   isGenerating.value = false
 }
 
-// 更新预览
-const updatePreview = () => {
-  if (appId.value) {
-    const codeGenType = appInfo.value?.codeGenType || CodeGenTypeEnum.HTML
-    const newPreviewUrl = getStaticPreviewUrl(codeGenType, appId.value)
-    previewUrl.value = newPreviewUrl
-    previewReady.value = true
+// 探测静态产物可用性并更新预览（附带时间戳破坏浏览器缓存，确保二次对话修改后立即刷新）
+const updatePreview = async (bustCache = false) => {
+  if (!appId.value) return
+  const targetAppId = appId.value
+  const codeGenType = appInfo.value?.codeGenType || CodeGenTypeEnum.HTML
+  const basePreviewUrl = getStaticPreviewUrl(codeGenType, targetAppId)
+
+  if (isEditMode.value) {
+    visualEditor.disableEditMode()
+    isEditMode.value = false
+  }
+  selectedElementInfo.value = null
+  previewReady.value = false
+
+  try {
+    const probeResp = await fetch(basePreviewUrl, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    })
+    if (appId.value !== targetAppId) return
+    if (probeResp.ok) {
+      previewUnavailable.value = false
+      previewUrl.value = bustCache ? `${basePreviewUrl}?t=${Date.now()}` : basePreviewUrl
+    } else {
+      previewUrl.value = ''
+      previewUnavailable.value = true
+    }
+  } catch {
+    if (appId.value !== targetAppId) return
+    previewUrl.value = ''
+    previewUnavailable.value = true
   }
 }
 
@@ -699,7 +849,7 @@ const scrollToBottom = () => {
   }
 }
 
-// 下载代码
+// 下载代码（检测后端 HTTP 200 返回的 JSON 业务错误，防止将错误 JSON 保存为损坏的 .zip）
 const downloadCode = async () => {
   if (!appId.value) {
     message.error('应用ID不存在')
@@ -707,31 +857,43 @@ const downloadCode = async () => {
   }
   downloading.value = true
   try {
-    const baseURL = request.defaults.baseURL || ''
+    const baseURL = (request.defaults.baseURL || API_BASE_URL).replace(/\/+$/, '')
     const url = `${baseURL}/app/download/${appId.value}`
     const response = await fetch(url, {
       method: 'GET',
       credentials: 'include',
     })
-    if (!response.ok) {
-      throw new Error(`下载失败: ${response.status}`)
+    const contentType = (response.headers.get('Content-Type') || '').toLowerCase()
+    if (!response.ok || contentType.includes('application/json')) {
+      const errBody = await response.json().catch(() => null)
+      if (errBody?.code === 40100) {
+        message.warning('请先登录')
+        await router.push({ path: '/user/login', query: { redirect: route.fullPath } })
+        return
+      }
+      throw new Error(errBody?.message || `下载失败（HTTP ${response.status}）`)
     }
-    // 获取文件名
-    const contentDisposition = response.headers.get('Content-Disposition')
-    const fileName = contentDisposition?.match(/filename="(.+)"/)?.[1] || `app-${appId.value}.zip`
-    // 下载文件
+    const contentDisposition = response.headers.get('Content-Disposition') || ''
+    const fileNameMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)"?/i)
+    const fileName = fileNameMatch?.[1]
+      ? decodeURIComponent(fileNameMatch[1].trim())
+      : `app-${appId.value}.zip`
     const blob = await response.blob()
     const downloadUrl = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = downloadUrl
     link.download = fileName
+    link.style.display = 'none'
+    document.body.appendChild(link)
     link.click()
-    // 清理
-    URL.revokeObjectURL(downloadUrl)
+    document.body.removeChild(link)
+    window.setTimeout(() => {
+      URL.revokeObjectURL(downloadUrl)
+    }, 1000)
     message.success('代码下载成功')
   } catch (error) {
     console.error('下载失败：', error)
-    message.error('下载失败，请重试')
+    message.error(error instanceof Error ? error.message : '下载失败，请重试')
   } finally {
     downloading.value = false
   }
@@ -747,13 +909,14 @@ const deployApp = async () => {
   deploying.value = true
   try {
     const res = await deployAppApi({
-      appId: appId.value as unknown as number,
+      appId: appId.value,
     })
 
     if (res.data.code === 0 && res.data.data) {
       deployUrl.value = res.data.data
       deployModalVisible.value = true
       message.success('部署成功')
+      await refreshAppMetadata()
     } else {
       message.error('部署失败：' + res.data.message)
     }
@@ -817,14 +980,8 @@ const deleteApp = async () => {
 
 // 可视化编辑相关函数
 const toggleEditMode = () => {
-  // 检查 iframe 是否已经加载
   const iframe = document.querySelector('.preview-iframe') as HTMLIFrameElement
-  if (!iframe) {
-    message.warning('请等待页面加载完成')
-    return
-  }
-  // 确保 visualEditor 已初始化
-  if (!previewReady.value) {
+  if (!iframe || !previewReady.value) {
     message.warning('请等待页面加载完成')
     return
   }
@@ -848,6 +1005,30 @@ const handleIframeMessage = (event: MessageEvent) => {
   visualEditor.handleIframeMessage(event)
 }
 
+watch(
+  () => route.params.id,
+  (newId, oldId) => {
+    if (newId && newId !== oldId) {
+      cleanupStreamAndTimers()
+      messages.value = []
+      lastCreateTime.value = undefined
+      hasMoreHistory.value = false
+      historyLoaded.value = false
+      historyFailed.value = false
+      hasAutoSentInitialPrompt.value = false
+      previewUrl.value = ''
+      previewReady.value = false
+      previewUnavailable.value = false
+      selectedElementInfo.value = null
+      if (isEditMode.value) {
+        visualEditor.disableEditMode()
+        isEditMode.value = false
+      }
+      fetchAppInfo()
+    }
+  },
+)
+
 // 页面加载时获取应用信息
 onMounted(() => {
   fetchAppInfo()
@@ -856,6 +1037,8 @@ onMounted(() => {
 
 // 清理资源
 onUnmounted(() => {
+  cleanupStreamAndTimers()
+  visualEditor.destroy()
   window.removeEventListener('message', handleIframeMessage)
 })
 </script>

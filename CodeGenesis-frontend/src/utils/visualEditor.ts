@@ -26,9 +26,34 @@ export class VisualEditor {
   private iframe: HTMLIFrameElement | null = null
   private isEditMode = false
   private options: VisualEditorOptions
+  private pendingTimers: number[] = []
 
   constructor(options: VisualEditorOptions = {}) {
     this.options = options
+  }
+
+  private scheduleTimer(fn: () => void, delayMs: number) {
+    const id = window.setTimeout(() => {
+      this.pendingTimers = this.pendingTimers.filter((t) => t !== id)
+      fn()
+    }, delayMs)
+    this.pendingTimers.push(id)
+  }
+
+  private clearTimers() {
+    for (const id of this.pendingTimers) {
+      window.clearTimeout(id)
+    }
+    this.pendingTimers = []
+  }
+
+  /**
+   * 销毁编辑器并清理挂起定时器
+   */
+  destroy() {
+    this.clearTimers()
+    this.isEditMode = false
+    this.iframe = null
   }
 
   /**
@@ -45,9 +70,12 @@ export class VisualEditor {
     if (!this.iframe) {
       return
     }
+    this.clearTimers()
     this.isEditMode = true
-    setTimeout(() => {
-      this.injectEditScript()
+    this.scheduleTimer(() => {
+      if (this.isEditMode && this.iframe?.isConnected) {
+        this.injectEditScript()
+      }
     }, 300)
   }
 
@@ -55,6 +83,7 @@ export class VisualEditor {
    * 关闭编辑模式
    */
   disableEditMode() {
+    this.clearTimers()
     this.isEditMode = false
     this.sendMessageToIframe({
       type: 'TOGGLE_EDIT_MODE',
@@ -102,14 +131,19 @@ export class VisualEditor {
    * iframe 加载完成时调用
    */
   onIframeLoad() {
+    this.clearTimers()
     if (this.isEditMode) {
-      setTimeout(() => {
-        this.injectEditScript()
+      this.scheduleTimer(() => {
+        if (this.isEditMode && this.iframe?.isConnected) {
+          this.injectEditScript()
+        }
       }, 500)
     } else {
       // 确保非编辑模式时清理状态
-      setTimeout(() => {
-        this.syncState()
+      this.scheduleTimer(() => {
+        if (!this.isEditMode && this.iframe?.isConnected) {
+          this.syncState()
+        }
       }, 500)
     }
   }
@@ -118,16 +152,26 @@ export class VisualEditor {
    * 处理来自 iframe 的消息
    */
   handleIframeMessage(event: MessageEvent) {
-    const { type, data } = event.data
-    switch (type) {
+    if (
+      !this.iframe?.contentWindow ||
+      event.source !== this.iframe.contentWindow ||
+      event.origin !== window.location.origin
+    ) {
+      return
+    }
+    if (!event.data || typeof event.data !== 'object') {
+      return
+    }
+    const payload = event.data as { type?: string; data?: { elementInfo?: ElementInfo } }
+    switch (payload.type) {
       case 'ELEMENT_SELECTED':
-        if (this.options.onElementSelected && data.elementInfo) {
-          this.options.onElementSelected(data.elementInfo)
+        if (this.options.onElementSelected && payload.data?.elementInfo) {
+          this.options.onElementSelected(payload.data.elementInfo)
         }
         break
       case 'ELEMENT_HOVER':
-        if (this.options.onElementHover && data.elementInfo) {
-          this.options.onElementHover(data.elementInfo)
+        if (this.options.onElementHover && payload.data?.elementInfo) {
+          this.options.onElementHover(payload.data.elementInfo)
         }
         break
     }
@@ -136,9 +180,9 @@ export class VisualEditor {
   /**
    * 向 iframe 发送消息
    */
-  private sendMessageToIframe(message: Record<string, any>) {
+  private sendMessageToIframe(message: Record<string, unknown>) {
     if (this.iframe?.contentWindow) {
-      this.iframe.contentWindow.postMessage(message, '*')
+      this.iframe.contentWindow.postMessage(message, window.location.origin)
     }
   }
 
@@ -146,13 +190,17 @@ export class VisualEditor {
    * 注入编辑脚本到 iframe
    */
   private injectEditScript() {
-    if (!this.iframe) return
+    if (!this.iframe || !this.isEditMode) return
+    let attempts = 0
+    const maxAttempts = 30
 
     const waitForIframeLoad = () => {
+      if (!this.isEditMode || !this.iframe?.isConnected) return
       try {
-        if (this.iframe!.contentWindow && this.iframe!.contentDocument) {
+        const doc = this.iframe.contentDocument
+        if (this.iframe.contentWindow && doc && doc.head && doc.body) {
           // 检查是否已经注入过脚本
-          if (this.iframe!.contentDocument.getElementById('visual-edit-script')) {
+          if (doc.getElementById('visual-edit-script')) {
             this.sendMessageToIframe({
               type: 'TOGGLE_EDIT_MODE',
               editMode: true,
@@ -161,15 +209,16 @@ export class VisualEditor {
           }
 
           const script = this.generateEditScript()
-          const scriptElement = this.iframe!.contentDocument.createElement('script')
+          const scriptElement = doc.createElement('script')
           scriptElement.id = 'visual-edit-script'
           scriptElement.textContent = script
-          this.iframe!.contentDocument.head.appendChild(scriptElement)
-        } else {
-          setTimeout(waitForIframeLoad, 100)
+          doc.head.appendChild(scriptElement)
+        } else if (attempts < maxAttempts) {
+          attempts++
+          this.scheduleTimer(waitForIframeLoad, 100)
         }
       } catch {
-        // 静默处理注入失败
+        // 静默处理跨域或注入失败，不无限轮询
       }
     }
 
@@ -230,6 +279,12 @@ export class VisualEditor {
           document.head.appendChild(style);
         }
 
+        function getClassString(el) {
+          if (!el) return '';
+          if (typeof el.className === 'string') return el.className;
+          return el.getAttribute ? (el.getAttribute('class') || '') : '';
+        }
+
         // 生成元素选择器
         function generateSelector(element) {
           const path = [];
@@ -241,15 +296,18 @@ export class VisualEditor {
               path.unshift(selector);
               break;
             }
-            if (current.className) {
-              const classes = current.className.split(' ').filter(c => c && !c.startsWith('edit-'));
+            const rawClass = getClassString(current);
+            if (rawClass) {
+              const classes = rawClass.trim().split(/\\s+/).filter(c => c && !c.startsWith('edit-'));
               if (classes.length > 0) {
                 selector += '.' + classes.join('.');
               }
             }
             const siblings = Array.from(current.parentElement?.children || []);
             const index = siblings.indexOf(current) + 1;
-            selector += ':nth-child(' + index + ')';
+            if (index > 0) {
+              selector += ':nth-child(' + index + ')';
+            }
             path.unshift(selector);
             current = current.parentElement;
           }
@@ -259,17 +317,15 @@ export class VisualEditor {
         // 获取元素信息
         function getElementInfo(element) {
           const rect = element.getBoundingClientRect();
-          // 获取 HTML 文件名后面的部分（查询参数和锚点）
           let pagePath = window.location.search + window.location.hash;
-          // 如果没有查询参数和锚点，则显示为空
           if (!pagePath) {
             pagePath = '';
           }
 
           return {
             tagName: element.tagName,
-            id: element.id,
-            className: element.className,
+            id: element.id || '',
+            className: getClassString(element),
             textContent: element.textContent?.trim().substring(0, 100) || '',
             selector: generateSelector(element),
             pagePath: pagePath,
@@ -345,7 +401,7 @@ export class VisualEditor {
                window.parent.postMessage({
                  type: 'ELEMENT_SELECTED',
                  data: { elementInfo }
-               }, '*');
+               }, window.location.origin);
              } catch {
                // 静默处理发送失败
              }
@@ -363,6 +419,9 @@ export class VisualEditor {
 
         // 监听父窗口消息
         window.addEventListener('message', (event) => {
+           if (event.source !== window.parent || !event.data || typeof event.data !== 'object') {
+             return;
+           }
            const { type, editMode } = event.data;
            switch (type) {
              case 'TOGGLE_EDIT_MODE':

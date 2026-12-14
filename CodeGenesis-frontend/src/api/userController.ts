@@ -1,9 +1,8 @@
-// @ts-ignore
-/* eslint-disable */
+import type { AxiosRequestConfig } from 'axios'
 import request from '@/request'
 
 /** 此处后端没有提供注释 POST /user/add */
-export async function addUser(body: API.UserAddRequest, options?: { [key: string]: any }) {
+export async function addUser(body: API.UserAddRequest, options?: AxiosRequestConfig) {
   return request<API.BaseResponseLong>('/user/add', {
     method: 'POST',
     headers: {
@@ -15,7 +14,7 @@ export async function addUser(body: API.UserAddRequest, options?: { [key: string
 }
 
 /** 此处后端没有提供注释 POST /user/delete */
-export async function deleteUser(body: API.DeleteRequest, options?: { [key: string]: any }) {
+export async function deleteUser(body: API.DeleteRequest, options?: AxiosRequestConfig) {
   return request<API.BaseResponseBoolean>('/user/delete', {
     method: 'POST',
     headers: {
@@ -30,9 +29,9 @@ export async function deleteUser(body: API.DeleteRequest, options?: { [key: stri
 export async function getUserById(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
   params: API.getUserByIdParams,
-  options?: { [key: string]: any }
+  options?: AxiosRequestConfig
 ) {
-  return request<API.BaseResponseUser>('/user/get', {
+  return request<API.BaseResponseUserVO>('/user/get', {
     method: 'GET',
     params: {
       ...params,
@@ -42,7 +41,7 @@ export async function getUserById(
 }
 
 /** 此处后端没有提供注释 GET /user/get/login */
-export async function getLoginUser(options?: { [key: string]: any }) {
+export async function getLoginUser(options?: AxiosRequestConfig) {
   return request<API.BaseResponseLoginUserVO>('/user/get/login', {
     method: 'GET',
     ...(options || {}),
@@ -53,7 +52,7 @@ export async function getLoginUser(options?: { [key: string]: any }) {
 export async function getUserVoById(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
   params: API.getUserVOByIdParams,
-  options?: { [key: string]: any }
+  options?: AxiosRequestConfig
 ) {
   return request<API.BaseResponseUserVO>('/user/get/vo', {
     method: 'GET',
@@ -67,7 +66,7 @@ export async function getUserVoById(
 /** 此处后端没有提供注释 POST /user/list/page/vo */
 export async function listUserVoByPage(
   body: API.UserQueryRequest,
-  options?: { [key: string]: any }
+  options?: AxiosRequestConfig
 ) {
   return request<API.BaseResponsePageUserVO>('/user/list/page/vo', {
     method: 'POST',
@@ -80,7 +79,7 @@ export async function listUserVoByPage(
 }
 
 /** 此处后端没有提供注释 POST /user/login */
-export async function userLogin(body: API.UserLoginRequest, options?: { [key: string]: any }) {
+export async function userLogin(body: API.UserLoginRequest, options?: AxiosRequestConfig) {
   return request<API.BaseResponseLoginUserVO>('/user/login', {
     method: 'POST',
     headers: {
@@ -92,7 +91,7 @@ export async function userLogin(body: API.UserLoginRequest, options?: { [key: st
 }
 
 /** 此处后端没有提供注释 POST /user/logout */
-export async function userLogout(options?: { [key: string]: any }) {
+export async function userLogout(options?: AxiosRequestConfig) {
   return request<API.BaseResponseBoolean>('/user/logout', {
     method: 'POST',
     ...(options || {}),
@@ -102,7 +101,7 @@ export async function userLogout(options?: { [key: string]: any }) {
 /** 此处后端没有提供注释 POST /user/register */
 export async function userRegister(
   body: API.UserRegisterRequest,
-  options?: { [key: string]: any }
+  options?: AxiosRequestConfig
 ) {
   return request<API.BaseResponseLong>('/user/register', {
     method: 'POST',
@@ -115,7 +114,7 @@ export async function userRegister(
 }
 
 /** 此处后端没有提供注释 POST /user/update */
-export async function updateUser(body: API.UserUpdateRequest, options?: { [key: string]: any }) {
+export async function updateUser(body: API.UserUpdateRequest, options?: AxiosRequestConfig) {
   return request<API.BaseResponseBoolean>('/user/update', {
     method: 'POST',
     headers: {

@@ -63,27 +63,37 @@ public class MermaidDiagramTool {
      * 将Mermaid代码转换为SVG图片
      */
     private File convertMermaidToSvg(String mermaidCode) {
-        // 创建临时输入文件
         File tempInputFile = FileUtil.createTempFile("mermaid_input_", ".mmd", true);
-        FileUtil.writeUtf8String(mermaidCode, tempInputFile);
-        // 创建临时输出文件
         File tempOutputFile = FileUtil.createTempFile("mermaid_output_", ".svg", true);
-        // 根据操作系统选择命令
-        String command = SystemUtil.getOsInfo().isWindows() ? "mmdc.cmd" : "mmdc";
-        // 构建命令
-        String cmdLine = String.format("%s -i %s -o %s -b transparent",
-                command,
-                tempInputFile.getAbsolutePath(),
-                tempOutputFile.getAbsolutePath()
-        );
-        // 执行命令
-        RuntimeUtil.execForStr(cmdLine);
-        // 检查输出文件
-        if (!tempOutputFile.exists() || tempOutputFile.length() == 0) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Mermaid CLI 执行失败");
+        boolean success = false;
+        try {
+            FileUtil.writeUtf8String(mermaidCode, tempInputFile);
+            String command = SystemUtil.getOsInfo().isWindows() ? "mmdc.cmd" : "mmdc";
+            Process process = new ProcessBuilder(
+                    command,
+                    "-i", tempInputFile.getAbsolutePath(),
+                    "-o", tempOutputFile.getAbsolutePath(),
+                    "-b", "transparent"
+            ).redirectErrorStream(true).start();
+            boolean finished = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Mermaid CLI 执行超时");
+            }
+            if (process.exitValue() != 0 || !tempOutputFile.exists() || tempOutputFile.length() == 0) {
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Mermaid CLI 执行失败");
+            }
+            success = true;
+            return tempOutputFile;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Mermaid CLI 执行失败: " + e.getMessage());
+        } finally {
+            FileUtil.del(tempInputFile);
+            if (!success) {
+                FileUtil.del(tempOutputFile);
+            }
         }
-        // 清理输入文件，保留输出文件供上传使用
-        FileUtil.del(tempInputFile);
-        return tempOutputFile;
     }
 }

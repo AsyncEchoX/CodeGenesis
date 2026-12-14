@@ -27,25 +27,51 @@ import java.util.UUID;
 @Slf4j
 public class WebScreenshotUtils {
 
-    private static final WebDriver webDriver;
+    private static final int DEFAULT_WIDTH = 1600;
+    private static final int DEFAULT_HEIGHT = 900;
+    private static final Object DRIVER_LOCK = new Object();
+    private static volatile WebDriver webDriver;
 
-    // 全局静态初始化，避免重复初始化驱动程序：
     static {
-        final int DEFAULT_WIDTH = 1600;
-        final int DEFAULT_HEIGHT = 900;
-        webDriver = initChromeDriver(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        // JVM 退出时自动释放无头浏览器进程，防止进程泄漏
+        Runtime.getRuntime().addShutdownHook(new Thread(WebScreenshotUtils::destroyDriver, "webdriver-shutdown"));
+    }
+
+    private static WebDriver getOrInitDriver() {
+        if (webDriver == null) {
+            synchronized (DRIVER_LOCK) {
+                if (webDriver == null) {
+                    webDriver = initChromeDriver(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+                }
+            }
+        }
+        return webDriver;
     }
 
     /**
-     * 退出时销毁
+     * 退出时销毁驱动
      */
     @PreDestroy
     public void destroy() {
-        webDriver.quit();
+        destroyDriver();
+    }
+
+    public static void destroyDriver() {
+        synchronized (DRIVER_LOCK) {
+            if (webDriver != null) {
+                try {
+                    webDriver.quit();
+                } catch (Exception e) {
+                    log.warn("关闭 Chrome WebDriver 时忽略异常: {}", e.getMessage());
+                } finally {
+                    webDriver = null;
+                }
+            }
+        }
     }
 
     /**
-     * 生成网页截图
+     * 生成网页截图（串行化 WebDriver 访问，保证并发部署时线程安全）
      *
      * @param webUrl 要截图的网址
      * @return 压缩后的截图文件路径，失败返回 null
@@ -64,12 +90,16 @@ public class WebScreenshotUtils {
             final String IMAGE_SUFFIX = ".png";
             // 原始图片保存路径
             String imageSavePath = rootPath + File.separator + RandomUtil.randomNumbers(5) + IMAGE_SUFFIX;
-            // 访问网页
-            webDriver.get(webUrl);
-            // 等待网页加载
-            waitForPageLoad(webDriver);
-            // 截图
-            byte[] screenshotBytes = ((TakesScreenshot) webDriver).getScreenshotAs(OutputType.BYTES);
+            byte[] screenshotBytes;
+            synchronized (DRIVER_LOCK) {
+                WebDriver driver = getOrInitDriver();
+                // 访问网页
+                driver.get(webUrl);
+                // 等待网页加载
+                waitForPageLoad(driver);
+                // 截图
+                screenshotBytes = ((TakesScreenshot) driver).getScreenshotAs(OutputType.BYTES);
+            }
             // 保存原始图片
             saveImage(screenshotBytes, imageSavePath);
             log.info("原始截图保存成功：{}", imageSavePath);

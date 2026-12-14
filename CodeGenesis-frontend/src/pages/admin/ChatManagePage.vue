@@ -24,10 +24,9 @@
           <a-input v-model:value="searchParams.message" placeholder="输入消息内容" allow-clear />
         </a-form-item>
         <a-form-item label="消息类型">
-          <a-select v-model:value="searchParams.messageType" placeholder="选择消息类型" allow-clear>
-            <a-select-option value="">全部</a-select-option>
+          <a-select v-model:value="searchParams.messageType" placeholder="全部类型" allow-clear>
             <a-select-option value="user">用户消息</a-select-option>
-            <a-select-option value="assistant">AI消息</a-select-option>
+            <a-select-option value="ai">AI消息</a-select-option>
           </a-select>
         </a-form-item>
         <a-form-item label="应用ID">
@@ -172,21 +171,39 @@ const searchParams = reactive<API.ChatHistoryQueryRequest>({
 
 // 获取数据
 const fetchData = async () => {
+  const trimmedAppId = searchParams.appId?.trim()
+  const trimmedUserId = searchParams.userId?.trim()
+  if (trimmedAppId && !/^\d+$/.test(trimmedAppId)) {
+    message.warning('应用ID需为纯数字')
+    return
+  }
+  if (trimmedUserId && !/^\d+$/.test(trimmedUserId)) {
+    message.warning('用户ID需为纯数字')
+    return
+  }
   loading.value = true
   failed.value = false
   try {
     const res = await listAllChatHistoryByPageForAdmin({
       ...searchParams,
+      message: searchParams.message?.trim() || undefined,
+      messageType: searchParams.messageType || undefined,
+      appId: trimmedAppId || undefined,
+      userId: trimmedUserId || undefined,
     })
-    if (res.data.data) {
+    if (res.data.code === 0 && res.data.data) {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
       failed.value = true
-      message.error('获取数据失败，' + res.data.message)
+      data.value = []
+      total.value = 0
+      message.error('获取数据失败，' + (res.data.message || '请稍后重试'))
     }
   } catch (error) {
     failed.value = true
+    data.value = []
+    total.value = 0
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -237,25 +254,16 @@ const resetSearch = () => {
 }
 
 // 查看应用对话
-const viewAppChat = (appId: number | undefined) => {
+const viewAppChat = (appId: string | undefined) => {
   if (appId) {
     router.push(`/app/chat/${appId}`)
   }
 }
 
 // 删除消息
-const deleteMessage = async (id: number | undefined) => {
+const deleteMessage = (id: string | undefined) => {
   if (!id) return
-
-  try {
-    // 后端尚未提供删除接口。
-    message.warning('当前服务暂不支持删除对话记录，消息仍保留。')
-    // 刷新数据
-    fetchData()
-  } catch (error) {
-    console.error('删除失败：', error)
-    message.error('删除失败')
-  }
+  message.warning('当前服务暂不支持删除对话记录，消息仍保留。')
 }
 </script>
 

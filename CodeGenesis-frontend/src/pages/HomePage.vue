@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import TemplatePreview from '@/components/TemplatePreview.vue'
 import ApplicationSection from '@/components/ApplicationSection.vue'
-import { ref, reactive, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, onMounted, computed, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   ArrowRightOutlined,
@@ -17,8 +17,10 @@ import { useLoginUserStore } from '@/stores/loginUser'
 import { addApp, listMyAppVoByPage, listGoodAppVoByPage } from '@/api/appController'
 import { getDeployUrl } from '@/config/env'
 
+const route = useRoute()
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
+const DRAFT_PROMPT_KEY = 'codegenesis_draft_prompt'
 
 const isLoggedIn = computed(() => Boolean(loginUserStore.loginUser?.id))
 
@@ -94,8 +96,13 @@ const createApp = async () => {
   }
 
   if (!loginUserStore.loginUser.id) {
+    try {
+      sessionStorage.setItem(DRAFT_PROMPT_KEY, userPrompt.value)
+    } catch {
+      // ignore storage quota errors
+    }
     message.warning('请先登录')
-    await router.push('/user/login')
+    await router.push({ path: '/user/login', query: { redirect: '/' } })
     return
   }
 
@@ -202,10 +209,24 @@ const viewWork = (app: API.AppVO) => {
   }
 }
 
-// 页面加载时获取数据
-onMounted(() => {
-  loadMyApps()
-  loadFeaturedApps()
+// 页面加载时获取数据并恢复未登录前暂存的输入草稿
+onMounted(async () => {
+  try {
+    const savedPrompt = sessionStorage.getItem(DRAFT_PROMPT_KEY)
+    if (savedPrompt && !userPrompt.value) {
+      userPrompt.value = savedPrompt
+      if (loginUserStore.loginUser.id) {
+        sessionStorage.removeItem(DRAFT_PROMPT_KEY)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  await Promise.all([loadMyApps(), loadFeaturedApps()])
+  if (route.hash === '#mine' || route.hash === '#featured') {
+    await nextTick()
+    document.querySelector(route.hash)?.scrollIntoView({ behavior: 'auto' })
+  }
 })
 </script>
 

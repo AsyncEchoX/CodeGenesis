@@ -24,6 +24,7 @@ import com.codegenesis.platform.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -80,7 +81,30 @@ public class AppController {
                                 .event("done")
                                 .data("")
                                 .build()
-                ));
+                ))
+                .onErrorResume(error -> {
+                    int errCode = ErrorCode.SYSTEM_ERROR.getCode();
+                    String errMsg = "AI 生成服务暂时不可用，请检查模型配置或稍后重试";
+                    if (error instanceof BusinessException be) {
+                        errCode = be.getCode();
+                        errMsg = be.getMessage();
+                    }
+                    Map<String, Object> errorData = Map.of(
+                            "error", true,
+                            "code", errCode,
+                            "message", errMsg
+                    );
+                    return Flux.just(
+                            ServerSentEvent.<String>builder()
+                                    .event("business-error")
+                                    .data(JSONUtil.toJsonStr(errorData))
+                                    .build(),
+                            ServerSentEvent.<String>builder()
+                                    .event("done")
+                                    .data("{}")
+                                    .build()
+                    );
+                });
     }
 
     /**
@@ -165,10 +189,12 @@ public class AppController {
      * @return 更新结果
      */
     @PostMapping("/update")
+    @CacheEvict(value = "good_app_page", allEntries = true)
     public BaseResponse<Boolean> updateApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
-        if (appUpdateRequest == null || appUpdateRequest.getId() == null) {
+        if (appUpdateRequest == null || appUpdateRequest.getId() == null || appUpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
+        ThrowUtils.throwIf(StrUtil.isBlank(appUpdateRequest.getAppName()), ErrorCode.PARAMS_ERROR, "应用名称不能为空");
         User loginUser = userService.getLoginUser(request);
         long id = appUpdateRequest.getId();
         // 判断是否存在
@@ -196,8 +222,9 @@ public class AppController {
      * @return 删除结果
      */
     @PostMapping("/delete")
+    @CacheEvict(value = "good_app_page", allEntries = true)
     public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);
@@ -266,7 +293,7 @@ public class AppController {
     @Cacheable(
             value = "good_app_page",
             key = "T(com.codegenesis.platform.utils.CacheKeyUtils).generateKey(#appQueryRequest)",
-            condition = "#appQueryRequest.pageNum <= 10"
+            condition = "#appQueryRequest != null && #appQueryRequest.pageNum >= 1 && #appQueryRequest.pageNum <= 10 && #appQueryRequest.pageSize >= 1 && #appQueryRequest.pageSize <= 20"
     )
     public BaseResponse<Page<AppVO>> listGoodAppVOByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
@@ -295,8 +322,9 @@ public class AppController {
      */
     @PostMapping("/admin/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @CacheEvict(value = "good_app_page", allEntries = true)
     public BaseResponse<Boolean> deleteAppByAdmin(@RequestBody DeleteRequest deleteRequest) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         long id = deleteRequest.getId();
@@ -315,8 +343,9 @@ public class AppController {
      */
     @PostMapping("/admin/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @CacheEvict(value = "good_app_page", allEntries = true)
     public BaseResponse<Boolean> updateAppByAdmin(@RequestBody AppAdminUpdateRequest appAdminUpdateRequest) {
-        if (appAdminUpdateRequest == null || appAdminUpdateRequest.getId() == null) {
+        if (appAdminUpdateRequest == null || appAdminUpdateRequest.getId() == null || appAdminUpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         long id = appAdminUpdateRequest.getId();

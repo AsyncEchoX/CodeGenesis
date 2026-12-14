@@ -120,15 +120,24 @@
             <a-tag v-else>未部署</a-tag>
           </a-descriptions-item>
           <a-descriptions-item label="访问链接">
-            <a-button
-              v-if="appInfo?.deployKey"
-              type="link"
-              @click="openPreview"
-              size="small"
-              style="padding: 0"
-            >
-              查看预览
-            </a-button>
+            <a-space v-if="appInfo?.deployKey" :size="12">
+              <a-button
+                type="link"
+                @click="openDeployed"
+                size="small"
+                style="padding: 0"
+              >
+                访问部署站点
+              </a-button>
+              <a-button
+                type="link"
+                @click="openPreview"
+                size="small"
+                style="padding: 0"
+              >
+                查看静态预览
+              </a-button>
+            </a-space>
             <span v-else class="text-muted">未部署</span>
           </a-descriptions-item>
         </a-descriptions>
@@ -138,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
@@ -147,7 +156,7 @@ import { getAppVoById, updateApp, updateAppByAdmin } from '@/api/appController'
 import { formatCodeGenType } from '@/utils/codeGenTypes'
 import { formatTime } from '@/utils/time'
 import UserInfo from '@/components/UserInfo.vue'
-import { getStaticPreviewUrl } from '@/config/env'
+import { getDeployUrl, getStaticPreviewUrl } from '@/config/env'
 import type { FormInstance } from 'ant-design-vue'
 
 const route = useRoute()
@@ -175,28 +184,39 @@ const isAdmin = computed(() => {
   return loginUserStore.loginUser.userRole === 'admin'
 })
 
-// 表单验证规则
+// 表单验证规则（兼容完整 http(s) 链接及站内相对路径封面）
+const validateCoverUrl = async (_rule: unknown, value: string) => {
+  if (!value || !value.trim()) return Promise.resolve()
+  const trimmed = value.trim()
+  if (trimmed.startsWith('/') || /^https?:\/\/\S+$/i.test(trimmed)) {
+    return Promise.resolve()
+  }
+  return Promise.reject(new Error('请输入有效的 http(s) 链接或站内相对路径'))
+}
+
 const rules = {
   appName: [
     { required: true, message: '请输入应用名称', trigger: 'blur' },
     { min: 1, max: 50, message: '应用名称长度在1-50个字符', trigger: 'blur' },
   ],
-  cover: [{ type: 'url', message: '请输入有效的URL', trigger: 'blur' }],
-  priority: [{ type: 'number', min: 0, max: 99, message: '优先级范围0-99', trigger: 'blur' }],
+  cover: [{ validator: validateCoverUrl, trigger: 'blur' }],
+  priority: [
+    { required: true, type: 'number', min: 0, max: 99, message: '优先级范围0-99', trigger: 'blur' },
+  ],
 }
 
 // 获取应用信息
 const fetchAppInfo = async () => {
-  const id = route.params.id as string
-  if (!id) {
-    message.error('应用ID不存在')
+  const id = String(route.params.id ?? '').trim()
+  if (!/^\d+$/.test(id)) {
+    message.error('应用ID无效')
     router.push('/')
     return
   }
 
   loading.value = true
   try {
-    const res = await getAppVoById({ id: id as unknown as number })
+    const res = await getAppVoById({ id })
     if (res.data.code === 0 && res.data.data) {
       appInfo.value = res.data.data
 
@@ -238,15 +258,15 @@ const handleSubmit = async () => {
       // 管理员可以修改更多字段
       res = await updateAppByAdmin({
         id: appInfo.value.id,
-        appName: formData.appName,
-        cover: formData.cover,
-        priority: formData.priority,
+        appName: formData.appName.trim(),
+        cover: formData.cover.trim(),
+        priority: formData.priority ?? 0,
       })
     } else {
       // 普通用户只能修改应用名称
       res = await updateApp({
         id: appInfo.value.id,
-        appName: formData.appName,
+        appName: formData.appName.trim(),
       })
     }
 
@@ -282,13 +302,29 @@ const goToChat = () => {
   }
 }
 
-// 打开预览
+// 打开已部署站点
+const openDeployed = () => {
+  if (appInfo.value?.deployKey) {
+    window.open(getDeployUrl(appInfo.value.deployKey), '_blank')
+  }
+}
+
+// 打开静态预览
 const openPreview = () => {
   if (appInfo.value?.codeGenType && appInfo.value?.id) {
     const url = getStaticPreviewUrl(appInfo.value.codeGenType, String(appInfo.value.id))
     window.open(url, '_blank')
   }
 }
+
+watch(
+  () => route.params.id,
+  (newId, oldId) => {
+    if (newId && newId !== oldId) {
+      fetchAppInfo()
+    }
+  },
+)
 
 // 页面加载时获取应用信息
 onMounted(() => {

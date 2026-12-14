@@ -75,7 +75,14 @@
             {{ formatTime(record.createTime) || '-' }}
           </template>
           <template v-else-if="column.key === 'action'">
+            <a-tooltip
+              v-if="String(record.id) === String(loginUserStore.loginUser.id)"
+              title="不能删除当前登录账号"
+            >
+              <a-button type="link" danger size="small" disabled>删除</a-button>
+            </a-tooltip>
             <a-popconfirm
+              v-else
               title="确定要删除该用户吗？"
               ok-text="确定"
               cancel-text="取消"
@@ -94,9 +101,12 @@
 import { withCellLabels } from '@/utils/table'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { deleteUser, listUserVoByPage } from '@/api/userController.ts'
+import { useLoginUserStore } from '@/stores/loginUser'
 import { message } from 'ant-design-vue'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { formatTime } from '@/utils/time'
+
+const loginUserStore = useLoginUserStore()
 
 const columns = [
   {
@@ -163,16 +173,22 @@ const fetchData = async () => {
   try {
     const res = await listUserVoByPage({
       ...searchParams,
+      userAccount: searchParams.userAccount?.trim() || undefined,
+      userName: searchParams.userName?.trim() || undefined,
     })
-    if (res.data.data) {
+    if (res.data.code === 0 && res.data.data) {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
       failed.value = true
-      message.error('获取数据失败，' + res.data.message)
+      data.value = []
+      total.value = 0
+      message.error('获取数据失败，' + (res.data.message || '请稍后重试'))
     }
   } catch (error) {
     failed.value = true
+    data.value = []
+    total.value = 0
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -216,7 +232,7 @@ const resetSearch = () => {
 }
 
 // 删除数据
-const doDelete = async (id: number | undefined) => {
+const doDelete = async (id: string | undefined) => {
   if (!id) {
     return
   }
@@ -224,10 +240,13 @@ const doDelete = async (id: number | undefined) => {
     const res = await deleteUser({ id })
     if (res.data.code === 0) {
       message.success('删除成功')
+      if (data.value.length === 1 && (searchParams.pageNum ?? 1) > 1) {
+        searchParams.pageNum = (searchParams.pageNum ?? 2) - 1
+      }
       // 刷新数据
       fetchData()
     } else {
-      message.error('删除失败')
+      message.error('删除失败：' + (res.data.message || '请重试'))
     }
   } catch (error) {
     console.error('删除失败：', error)

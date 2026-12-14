@@ -1,7 +1,9 @@
 package com.codegenesis.platform.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
+import com.mybatisflex.core.query.QueryWrapper;
 import com.codegenesis.platform.annotation.AuthCheck;
 import com.codegenesis.platform.common.BaseResponse;
 import com.codegenesis.platform.common.DeleteRequest;
@@ -11,6 +13,7 @@ import com.codegenesis.platform.exception.BusinessException;
 import com.codegenesis.platform.exception.ErrorCode;
 import com.codegenesis.platform.exception.ThrowUtils;
 import com.codegenesis.platform.model.dto.user.*;
+import com.codegenesis.platform.model.enums.UserRoleEnum;
 import com.codegenesis.platform.model.vo.LoginUserVO;
 import com.codegenesis.platform.model.vo.UserVO;
 import jakarta.annotation.Resource;
@@ -97,10 +100,23 @@ public class UserController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Long> addUser(@RequestBody UserAddRequest userAddRequest) {
         ThrowUtils.throwIf(userAddRequest == null, ErrorCode.PARAMS_ERROR);
-        User user = new User();
-        BeanUtil.copyProperties(userAddRequest, user);
+        String userAccount = userAddRequest.getUserAccount();
+        ThrowUtils.throwIf(StrUtil.isBlank(userAccount) || userAccount.length() < 4,
+                ErrorCode.PARAMS_ERROR, "账号不能为空且长度不少于 4 位");
         ThrowUtils.throwIf(initialPassword.isBlank() || initialPassword.length() < 8,
                 ErrorCode.OPERATION_ERROR, "管理员创建账号前须配置至少 8 位的初始密码");
+        String userRole = StrUtil.isBlank(userAddRequest.getUserRole())
+                ? UserRoleEnum.USER.getValue()
+                : userAddRequest.getUserRole();
+        ThrowUtils.throwIf(UserRoleEnum.getEnumByValue(userRole) == null, ErrorCode.PARAMS_ERROR, "非法的用户角色");
+        long existCount = userService.count(QueryWrapper.create().eq("userAccount", userAccount));
+        ThrowUtils.throwIf(existCount > 0, ErrorCode.PARAMS_ERROR, "账号重复");
+        User user = new User();
+        BeanUtil.copyProperties(userAddRequest, user);
+        user.setUserRole(userRole);
+        if (StrUtil.isBlank(user.getUserName())) {
+            user.setUserName("无名");
+        }
         String encryptPassword = userService.getEncryptPassword(initialPassword);
         user.setUserPassword(encryptPassword);
         boolean result = userService.save(user);
@@ -134,10 +150,13 @@ public class UserController {
      */
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtils.throwIf(deleteRequest.getId().equals(loginUser.getId()),
+                ErrorCode.OPERATION_ERROR, "不能删除当前登录账号");
         boolean b = userService.removeById(deleteRequest.getId());
         return ResultUtils.success(b);
     }
@@ -148,9 +167,15 @@ public class UserController {
     @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest) {
-        if (userUpdateRequest == null || userUpdateRequest.getId() == null) {
+        if (userUpdateRequest == null || userUpdateRequest.getId() == null || userUpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
+        if (StrUtil.isNotBlank(userUpdateRequest.getUserRole())) {
+            ThrowUtils.throwIf(UserRoleEnum.getEnumByValue(userUpdateRequest.getUserRole()) == null,
+                    ErrorCode.PARAMS_ERROR, "非法的用户角色");
+        }
+        User oldUser = userService.getById(userUpdateRequest.getId());
+        ThrowUtils.throwIf(oldUser == null, ErrorCode.NOT_FOUND_ERROR);
         User user = new User();
         BeanUtil.copyProperties(userUpdateRequest, user);
         boolean result = userService.updateById(user);

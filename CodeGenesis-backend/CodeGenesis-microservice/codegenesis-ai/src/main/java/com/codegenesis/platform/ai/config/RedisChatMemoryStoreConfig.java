@@ -28,10 +28,10 @@ public class RedisChatMemoryStoreConfig {
         RedisChatMemoryStore.Builder builder = RedisChatMemoryStore.builder()
                 .host(host)
                 .port(port)
-                .password(password)
                 .ttl(ttl);
         if (StrUtil.isNotBlank(password)) {
             builder.user("default");
+            builder.password(password);
         }
         return builder.build();
     }

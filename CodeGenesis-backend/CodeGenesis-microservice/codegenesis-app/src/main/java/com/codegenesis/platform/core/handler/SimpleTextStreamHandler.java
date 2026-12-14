@@ -1,5 +1,6 @@
 package com.codegenesis.platform.core.handler;
 
+import cn.hutool.core.util.StrUtil;
 import com.codegenesis.platform.model.entity.User;
 import com.codegenesis.platform.model.enums.ChatHistoryMessageTypeEnum;
 import com.codegenesis.platform.service.ChatHistoryService;
@@ -37,12 +38,19 @@ public class SimpleTextStreamHandler {
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加AI消息到对话历史
                     String aiResponse = aiResponseBuilder.toString();
-                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    if (StrUtil.isNotBlank(aiResponse)) {
+                        chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    }
                 })
                 .doOnError(error -> {
                     // 如果AI回复失败，也要记录错误消息
-                    String errorMessage = "AI回复失败: " + error.getMessage();
-                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    try {
+                        String reason = error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName();
+                        String errorMessage = "AI回复失败: " + reason;
+                        chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    } catch (Exception ex) {
+                        log.error("记录AI错误对话历史失败: {}", ex.getMessage());
+                    }
                 });
     }
 }

@@ -16,9 +16,9 @@ interface Props {
 
 const props = defineProps<Props>()
 
-// 配置 markdown-it 实例
+// 配置 markdown-it 实例（禁用原始 HTML 直出，防止 XSS 与宿主样式污染）
 const md: MarkdownIt = new MarkdownIt({
-  html: true,
+  html: false,
   linkify: true,
   typographer: true,
   highlight: function (str: string, lang: string): string {
@@ -38,9 +38,30 @@ const md: MarkdownIt = new MarkdownIt({
   },
 })
 
+md.validateLink = (url: string) => {
+  const normalized = url.trim().toLowerCase()
+  return (
+    !normalized.startsWith('javascript:') &&
+    !normalized.startsWith('vbscript:') &&
+    !normalized.startsWith('data:text/html')
+  )
+}
+
+const defaultLinkOpen =
+  md.renderer.rules.link_open ||
+  function (tokens, idx, options, _env, self) {
+    return self.renderToken(tokens, idx, options)
+  }
+
+md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
+  tokens[idx].attrSet('target', '_blank')
+  tokens[idx].attrSet('rel', 'noopener noreferrer')
+  return defaultLinkOpen(tokens, idx, options, env, self)
+}
+
 // 计算渲染后的 Markdown
 const renderedMarkdown = computed(() => {
-  return md.render(props.content)
+  return md.render(props.content || '')
 })
 </script>
 

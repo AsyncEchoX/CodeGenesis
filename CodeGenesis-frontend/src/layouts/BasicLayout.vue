@@ -47,6 +47,12 @@ const isWorkspacePage = computed(() => route.path.startsWith('/app/chat'))
   height: calc(100dvh - var(--header-height));
   min-height: 560px;
 }
+
+@media (max-width: 940px) {
+  .main-content--workspace {
+    min-height: 0;
+  }
+}
 .skip-link {
   position: fixed;
   top: -80px;

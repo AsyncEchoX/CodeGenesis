@@ -9,12 +9,17 @@ import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.io.IOException;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 @Hidden
@@ -31,6 +36,21 @@ public class GlobalExceptionHandler {
         }
         // 对于普通请求，返回标准 JSON 响应
         return ResultUtils.error(e.getCode(), e.getMessage());
+    }
+
+    @ExceptionHandler({
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class,
+            BindException.class,
+            DateTimeParseException.class
+    })
+    public BaseResponse<?> paramsExceptionHandler(Exception e) {
+        log.warn("ParamsException: {}", e.getMessage());
+        if (handleSseError(ErrorCode.PARAMS_ERROR.getCode(), "请求参数错误")) {
+            return null;
+        }
+        return ResultUtils.error(ErrorCode.PARAMS_ERROR, "请求参数错误");
     }
 
     @ExceptionHandler(RuntimeException.class)

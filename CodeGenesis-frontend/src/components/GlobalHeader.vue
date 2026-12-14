@@ -184,14 +184,23 @@ const menuItems = computed<MenuProps['items']>(() => filterMenus(originItems))
 const handleMenuClick: MenuProps['onClick'] = (e) => {
   const key = e.key as string
   if (key.startsWith('/')) {
+    if (key.startsWith('/#') && route.path === '/') {
+      const hash = key.slice(1)
+      if (route.hash === hash) {
+        document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' })
+        return
+      }
+    }
     router.push(key)
   }
 }
 
-// 移动端抽屉菜单点击
+// 移动端抽屉菜单点击（先关闭抽屉释放 body 滚动锁，再执行路由与锚点定位）
 const handleMobileMenuClick: MenuProps['onClick'] = (e) => {
-  handleMenuClick(e)
   drawerVisible.value = false
+  window.setTimeout(() => {
+    handleMenuClick(e)
+  }, 60)
 }
 
 // 跳转登录
@@ -199,17 +208,24 @@ const goToLogin = () => {
   router.push('/user/login')
 }
 
-// 退出登录
+// 退出登录（兼容后端会话已过期 40100 / 50001 场景，避免前端卡死在已登录态）
 const doLogout = async () => {
-  const res = await userLogout()
-  if (res.data.code === 0) {
+  try {
+    const res = await userLogout()
+    if (res.data.code === 0 || res.data.code === 40100 || res.data.code === 50001) {
+      loginUserStore.setLoginUser({
+        userName: '未登录',
+      })
+      message.success('退出登录成功')
+      await router.push('/user/login')
+    } else {
+      message.error('退出登录失败，' + res.data.message)
+    }
+  } catch {
     loginUserStore.setLoginUser({
       userName: '未登录',
     })
-    message.success('退出登录成功')
     await router.push('/user/login')
-  } else {
-    message.error('退出登录失败，' + res.data.message)
   }
 }
 </script>

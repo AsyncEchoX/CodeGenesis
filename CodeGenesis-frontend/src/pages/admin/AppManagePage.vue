@@ -23,12 +23,11 @@
         <a-form-item label="应用名称">
           <a-input v-model:value="searchParams.appName" placeholder="输入应用名称" allow-clear />
         </a-form-item>
-        <a-form-item label="创建者">
-          <a-input v-model:value="searchParams.userId" placeholder="输入用户ID" allow-clear />
+        <a-form-item label="创建者ID">
+          <a-input v-model:value="searchParams.userId" placeholder="输入创建者用户ID" allow-clear />
         </a-form-item>
         <a-form-item label="生成类型">
-          <a-select v-model:value="searchParams.codeGenType" placeholder="选择生成类型" allow-clear>
-            <a-select-option value="">全部</a-select-option>
+          <a-select v-model:value="searchParams.codeGenType" placeholder="全部类型" allow-clear>
             <a-select-option
               v-for="option in CODE_GEN_TYPE_OPTIONS"
               :key="option.value"
@@ -211,21 +210,33 @@ const searchParams = reactive<API.AppQueryRequest>({
 
 // 获取数据
 const fetchData = async () => {
+  const trimmedUserId = searchParams.userId?.trim()
+  if (trimmedUserId && !/^\d+$/.test(trimmedUserId)) {
+    message.warning('创建者ID需为纯数字')
+    return
+  }
   loading.value = true
   failed.value = false
   try {
     const res = await listAppVoByPageByAdmin({
       ...searchParams,
+      appName: searchParams.appName?.trim() || undefined,
+      userId: trimmedUserId || undefined,
+      codeGenType: searchParams.codeGenType || undefined,
     })
-    if (res.data.data) {
+    if (res.data.code === 0 && res.data.data) {
       data.value = res.data.data.records ?? []
       total.value = res.data.data.totalRow ?? 0
     } else {
       failed.value = true
-      message.error('获取数据失败，' + res.data.message)
+      data.value = []
+      total.value = 0
+      message.error('获取数据失败，' + (res.data.message || '请稍后重试'))
     }
   } catch (error) {
     failed.value = true
+    data.value = []
+    total.value = 0
     console.error('获取数据失败：', error)
     message.error('获取数据失败')
   } finally {
@@ -305,13 +316,16 @@ const toggleFeatured = async (app: API.AppVO) => {
 }
 
 // 删除应用
-const deleteApp = async (id: number | undefined) => {
+const deleteApp = async (id: string | undefined) => {
   if (!id) return
 
   try {
     const res = await deleteAppByAdmin({ id })
     if (res.data.code === 0) {
       message.success('删除成功')
+      if (data.value.length === 1 && (searchParams.pageNum ?? 1) > 1) {
+        searchParams.pageNum = (searchParams.pageNum ?? 2) - 1
+      }
       // 刷新数据
       fetchData()
     } else {

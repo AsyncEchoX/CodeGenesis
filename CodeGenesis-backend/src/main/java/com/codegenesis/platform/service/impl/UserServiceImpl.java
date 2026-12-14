@@ -7,6 +7,7 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.codegenesis.platform.exception.BusinessException;
 import com.codegenesis.platform.exception.ErrorCode;
+import com.codegenesis.platform.exception.ThrowUtils;
 import com.codegenesis.platform.model.dto.user.UserQueryRequest;
 import com.codegenesis.platform.model.entity.User;
 import com.codegenesis.platform.mapper.UserMapper;
@@ -22,6 +23,7 @@ import org.springframework.util.DigestUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.codegenesis.platform.constant.UserConstant.USER_LOGIN_STATE;
@@ -31,6 +33,10 @@ import static com.codegenesis.platform.constant.UserConstant.USER_LOGIN_STATE;
  */
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "userAccount", "userName", "userRole", "editTime", "createTime", "updateTime"
+    );
 
     @Value("${CODEGENESIS_PASSWORD_SALT}")
     private String passwordSalt;
@@ -171,13 +177,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         String userRole = userQueryRequest.getUserRole();
         String sortField = userQueryRequest.getSortField();
         String sortOrder = userQueryRequest.getSortOrder();
-        return QueryWrapper.create()
-                .eq("id", id) // where id = ${id}
-                .eq("userRole", userRole) // and userRole = ${userRole}
-                .like("userAccount", userAccount)
-                .like("userName", userName)
-                .like("userProfile", userProfile)
-                .orderBy(sortField, "ascend".equals(sortOrder));
+        QueryWrapper queryWrapper = QueryWrapper.create()
+                .eq("id", id)
+                .eq("userRole", userRole, StrUtil.isNotBlank(userRole))
+                .like("userAccount", userAccount, StrUtil.isNotBlank(userAccount))
+                .like("userName", userName, StrUtil.isNotBlank(userName))
+                .like("userProfile", userProfile, StrUtil.isNotBlank(userProfile));
+        if (StrUtil.isNotBlank(sortField)) {
+            ThrowUtils.throwIf(!ALLOWED_SORT_FIELDS.contains(sortField), ErrorCode.PARAMS_ERROR, "非法排序字段");
+            boolean isAsc = "ascend".equalsIgnoreCase(sortOrder) || "asc".equalsIgnoreCase(sortOrder);
+            queryWrapper.orderBy(sortField, isAsc);
+        }
+        return queryWrapper;
     }
 
     @Override

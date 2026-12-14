@@ -12,9 +12,14 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localho
 // 静态资源地址
 export const STATIC_BASE_URL = `${API_BASE_URL}/static`
 
-// 获取部署应用的完整URL
+// 获取部署应用的完整URL（统一补齐末尾斜杠，兼容相对路径配置）
 export const getDeployUrl = (deployKey: string) => {
-  return `${DEPLOY_DOMAIN}/${deployKey}`
+  const rawDomain = DEPLOY_DOMAIN.replace(/\/+$/, '')
+  const domain =
+    rawDomain.startsWith('/') && typeof window !== 'undefined'
+      ? `${window.location.origin}${rawDomain}`
+      : rawDomain
+  return `${domain}/${deployKey}/`
 }
 
 // 获取静态资源预览URL

@@ -45,6 +45,10 @@ public class CosManager {
      * @return 文件的访问URL，失败返回null
      */
     public String uploadFile(String key, File file) {
+        if (!cosClientConfig.isConfigured()) {
+            log.warn("COS 对象存储未配置，跳过文件上传：{}", file != null ? file.getName() : key);
+            return null;
+        }
         PutObjectResult result = putObject(key, file);
         if (result != null) {
             String url = String.format("%s%s", cosClientConfig.getHost(), key);

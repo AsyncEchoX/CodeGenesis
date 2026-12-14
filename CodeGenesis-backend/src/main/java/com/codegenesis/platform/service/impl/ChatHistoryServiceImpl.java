@@ -5,6 +5,7 @@ import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
+import com.codegenesis.platform.constant.AppConstant;
 import com.codegenesis.platform.constant.UserConstant;
 import com.codegenesis.platform.exception.ErrorCode;
 import com.codegenesis.platform.exception.ThrowUtils;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 对话历史 服务层实现。
@@ -33,6 +35,10 @@ import java.util.List;
 @Service
 @Slf4j
 public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatHistory> implements ChatHistoryService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "messageType", "appId", "userId", "createTime", "updateTime"
+    );
 
     @Resource
     @Lazy
@@ -72,13 +78,16 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
                                                       User loginUser) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID不能为空");
         ThrowUtils.throwIf(pageSize <= 0 || pageSize > 50, ErrorCode.PARAMS_ERROR, "页面大小必须在1-50之间");
-        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-        // 验证权限：只有应用创建者和管理员可以查看
         App app = appService.getById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
-        boolean isAdmin = UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
-        boolean isCreator = app.getUserId().equals(loginUser.getId());
-        ThrowUtils.throwIf(!isAdmin && !isCreator, ErrorCode.NO_AUTH_ERROR, "无权查看该应用的对话历史");
+        boolean isFeatured = app.getPriority() != null && app.getPriority() >= AppConstant.GOOD_APP_PRIORITY;
+        // 非公开精选应用，仅创建者与管理员可查看对话历史
+        if (!isFeatured) {
+            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+            boolean isAdmin = UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
+            boolean isCreator = app.getUserId().equals(loginUser.getId());
+            ThrowUtils.throwIf(!isAdmin && !isCreator, ErrorCode.NO_AUTH_ERROR, "无权查看该应用的对话历史");
+        }
         // 构建查询条件
         ChatHistoryQueryRequest queryRequest = new ChatHistoryQueryRequest();
         queryRequest.setAppId(appId);
@@ -142,10 +151,10 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         LocalDateTime lastCreateTime = chatHistoryQueryRequest.getLastCreateTime();
         String sortField = chatHistoryQueryRequest.getSortField();
         String sortOrder = chatHistoryQueryRequest.getSortOrder();
-        // 拼接查询条件
+        // 拼接查询条件（忽略空白字符串过滤项）
         queryWrapper.eq("id", id)
-                .like("message", message)
-                .eq("messageType", messageType)
+                .like("message", message, StrUtil.isNotBlank(message))
+                .eq("messageType", messageType, StrUtil.isNotBlank(messageType))
                 .eq("appId", appId)
                 .eq("userId", userId);
         // 游标查询逻辑 - 只使用 createTime 作为游标
@@ -154,7 +163,9 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         }
         // 排序
         if (StrUtil.isNotBlank(sortField)) {
-            queryWrapper.orderBy(sortField, "ascend".equals(sortOrder));
+            ThrowUtils.throwIf(!ALLOWED_SORT_FIELDS.contains(sortField), ErrorCode.PARAMS_ERROR, "非法排序字段");
+            boolean isAsc = "ascend".equalsIgnoreCase(sortOrder) || "asc".equalsIgnoreCase(sortOrder);
+            queryWrapper.orderBy(sortField, isAsc);
         } else {
             // 默认按创建时间降序排列
             queryWrapper.orderBy("createTime", false);

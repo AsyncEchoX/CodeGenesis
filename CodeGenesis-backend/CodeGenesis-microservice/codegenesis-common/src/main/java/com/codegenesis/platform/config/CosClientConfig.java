@@ -49,6 +49,18 @@ public class CosClientConfig {
      */
     private String bucket;
 
+    public boolean isConfigured() {
+        return isValidValue(host) && !"localhost".equalsIgnoreCase(host.trim())
+                && isValidValue(secretId)
+                && isValidValue(secretKey)
+                && isValidValue(region)
+                && isValidValue(bucket);
+    }
+
+    private boolean isValidValue(String val) {
+        return val != null && !val.isBlank() && !"not-configured".equalsIgnoreCase(val.trim());
+    }
+
     @Bean
     public COSClient cosClient() {
         // 初始化用户身份信息(secretId, secretKey)
