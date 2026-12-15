@@ -50,11 +50,15 @@ public class ToolManager {
         return toolMap.get(toolName);
     }
 
-    /**
-     * 获取已注册的工具集合
-     *
-     * @return 工具实例集合
-     */
+    /** 每次生成独立创建工具，避免并发应用共享可写目录。 */
+    public BaseTool[] workspaceTools(java.nio.file.Path source) {
+        return new BaseTool[] {
+                new FileReadTool().inWorkspace(source), new FileWriteTool().inWorkspace(source),
+                new FileDeleteTool().inWorkspace(source), new FileModifyTool().inWorkspace(source),
+                new FileDirReadTool().inWorkspace(source), new ExitTool()
+        };
+    }
+
     public BaseTool[] getAllTools() {
         return tools;
     }

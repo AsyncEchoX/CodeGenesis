@@ -1,5 +1,7 @@
 package com.codegenesis.platform.controller;
 
+import com.codegenesis.platform.version.VersionLedger;
+import com.codegenesis.platform.version.SnapshotStore;
 import com.codegenesis.platform.constant.AppConstant;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.FileSystemResource;
@@ -24,6 +26,11 @@ import java.util.Locale;
 @RestController
 @RequestMapping("/static")
 public class StaticResourceController {
+
+    @jakarta.annotation.Resource
+    private VersionLedger ledger;
+    @jakarta.annotation.Resource
+    private SnapshotStore snapshots;
 
     // 应用生成根目录（用于浏览）
     private static final String PREVIEW_ROOT_DIR = AppConstant.CODE_OUTPUT_ROOT_DIR;
@@ -65,7 +72,28 @@ public class StaticResourceController {
                 resourcePath = resourcePath + "index.html";
             }
 
-            String relativeSubPath = resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
+            String relativeSubPath = org.springframework.web.util.UriUtils.decode(
+                    resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath, java.nio.charset.StandardCharsets.UTF_8);
+            var appKey = java.util.regex.Pattern.compile("(html|multi_file|vue_project)_([0-9]+)").matcher(deployKey);
+            if (appKey.matches()) {
+                long id = Long.parseLong(appKey.group(2));
+                String type = appKey.group(1);
+                var key = ledger.currentKey(id, type);
+                if (key.isPresent()) {
+                    var current = key.get();
+                    if (relativeSubPath.startsWith("__version/")) {
+                        String stamp = "__version/" + current.id() + "/";
+                        if (!relativeSubPath.startsWith(stamp)) return ResponseEntity.notFound().build();
+                        relativeSubPath = relativeSubPath.substring(stamp.length());
+                    }
+                    var snapshot = snapshots.read(id, current.key(), false);
+                    if (type.equals("vue_project") && relativeSubPath.startsWith("dist/")) {
+                        relativeSubPath = relativeSubPath.substring(5);
+                    }
+                    if (!snapshot.manifest().preview().containsKey(relativeSubPath)) return ResponseEntity.notFound().build();
+                    appRootPath = snapshot.preview();
+                }
+            }
             Path targetPath = appRootPath.resolve(relativeSubPath).normalize();
             // 防止路径穿越逃逸出当前应用目录
             if (!targetPath.startsWith(appRootPath)) {
@@ -95,7 +123,7 @@ public class StaticResourceController {
     /**
      * 根据文件扩展名返回带字符编码的 Content-Type
      */
-    private String getContentTypeWithCharset(String fileName) {
+    static String getContentTypeWithCharset(String fileName) {
         String lower = fileName.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html; charset=UTF-8";
         if (lower.endsWith(".css")) return "text/css; charset=UTF-8";

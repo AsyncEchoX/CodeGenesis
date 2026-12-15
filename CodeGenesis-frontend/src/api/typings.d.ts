@@ -11,6 +11,8 @@ declare namespace API {
   }
 
   type AppDeployRequest = {
+    expectedCurrentVersionId?: string
+    requestId?: string
     appId?: string
   }
 
@@ -110,6 +112,7 @@ declare namespace API {
   }
 
   type ChatHistory = {
+    versionNo?: number
     id?: string
     message?: string
     messageType?: string

@@ -110,6 +110,16 @@ public class AiCodeGeneratorFacade {
      * @return Flux<String> 流式响应
      */
     private Flux<String> processTokenStream(TokenStream tokenStream, Long appId) {
+        return consume(tokenStream, () -> {
+            String path = AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId;
+            if (!vueProjectBuilder.buildProject(path)) {
+                throw new BusinessException(ErrorCode.OPERATION_ERROR, "Vue 构建失败");
+            }
+        });
+    }
+
+    /** For the versioned path, completion is followed by snapshot validation in the caller. */
+    public Flux<String> consume(TokenStream tokenStream, Runnable afterResponse) {
         return Flux.create(sink -> {
             tokenStream.onPartialResponse((String partialResponse) -> {
                         AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
@@ -124,19 +134,15 @@ public class AiCodeGeneratorFacade {
                         sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
                     })
                     .onCompleteResponse((ChatResponse response) -> {
-                        // 执行 Vue 项目构建（同步执行，确保预览时项目已就绪）
-                        String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId;
-                        boolean buildSuccess = vueProjectBuilder.buildProject(projectPath);
-                        if (!buildSuccess) {
-                            // 构建失败不阻塞代码与对话落库，但必须显式记录，便于排查预览不可用问题
-                            log.error("Vue 项目构建失败，应用 {} 的静态预览将不可用，请检查后端 npm 环境", appId);
+                        if (sink.isCancelled()) return;
+                        try {
+                            afterResponse.run();
+                            sink.complete();
+                        } catch (RuntimeException ex) {
+                            sink.error(ex);
                         }
-                        sink.complete();
                     })
-                    .onError((Throwable error) -> {
-                        error.printStackTrace();
-                        sink.error(error);
-                    })
+                    .onError(sink::error)
                     .start();
         });
     }
@@ -165,7 +171,7 @@ public class AiCodeGeneratorFacade {
                 File saveDir = CodeFileSaverExecutor.executeSaver(parsedResult, codeGenType, appId);
                 log.info("保存成功，目录为：{}", saveDir.getAbsolutePath());
             } catch (Exception e) {
-                log.error("保存失败: {}", e.getMessage());
+                throw new BusinessException(ErrorCode.OPERATION_ERROR, "代码保存失败");
             }
         });
     }

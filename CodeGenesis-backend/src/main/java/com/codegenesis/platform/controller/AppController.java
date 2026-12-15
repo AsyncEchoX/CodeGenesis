@@ -1,5 +1,6 @@
 package com.codegenesis.platform.controller;
 
+import com.codegenesis.platform.version.VersionService;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
@@ -50,6 +51,9 @@ public class AppController {
     private AppService appService;
 
     @Resource
+    private VersionService versionService;
+
+    @Resource
     private UserService userService;
 
     @Resource
@@ -59,6 +63,8 @@ public class AppController {
     @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
                                                        @RequestParam String message,
+                                                       @RequestParam(required = false) Long expectedCurrentVersionId,
+                                                       @RequestParam(required = false) String requestId,
                                                        HttpServletRequest request) {
         // 参数校验
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 id 错误");
@@ -66,14 +72,11 @@ public class AppController {
         // 获取当前登录用户
         User loginUser = userService.getLoginUser(request);
         // 调用服务生成代码（SSE 流式返回）
-        Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
-        return contentFlux
+        return appService.chatToGenCode(appId, message, loginUser, expectedCurrentVersionId, requestId)
                 .map(chunk -> {
-                    Map<String, String> wrapper = Map.of("d", chunk);
-                    String jsonData = JSONUtil.toJsonStr(wrapper);
-                    return ServerSentEvent.<String>builder()
-                            .data(jsonData)
-                            .build();
+                    var event = ServerSentEvent.<String>builder().data(JSONUtil.toJsonStr(chunk.data()));
+                    if (chunk.name() != null) event.event(chunk.name());
+                    return event.build();
                 })
                 .concatWith(Mono.just(
                         // 发送结束事件
@@ -125,7 +128,7 @@ public class AppController {
         // 获取当前登录用户
         User loginUser = userService.getLoginUser(request);
         // 调用服务部署应用
-        String deployUrl = appService.deployApp(appId, loginUser);
+        String deployUrl = appService.deployApp(appId, loginUser, appDeployRequest.getExpectedCurrentVersionId(), appDeployRequest.getRequestId());
         // 返回部署 URL
         return ResultUtils.success(deployUrl);
     }
@@ -151,10 +154,7 @@ public class AppController {
         if (!app.getUserId().equals(loginUser.getId())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限下载该应用代码");
         }
-        // 4. 构建应用代码目录路径（生成目录，非部署目录）
-        String codeGenType = app.getCodeGenType();
-        String sourceDirName = codeGenType + "_" + appId;
-        String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+        String sourceDirPath = versionService.download(appId, loginUser.getId()).toString();
         // 5. 检查代码目录是否存在
         File sourceDir = new File(sourceDirPath);
         ThrowUtils.throwIf(!sourceDir.exists() || !sourceDir.isDirectory(),

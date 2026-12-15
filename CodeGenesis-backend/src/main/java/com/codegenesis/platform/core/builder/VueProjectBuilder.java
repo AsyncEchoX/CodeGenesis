@@ -128,10 +128,13 @@ public class VueProjectBuilder {
     private boolean executeCommand(File workingDir, String command, int timeoutSeconds) {
         try {
             log.info("在目录 {} 中执行命令: {}", workingDir.getAbsolutePath(), command);
-            Process process = new ProcessBuilder(command.split("\\s+"))
-                    .directory(workingDir)
-                    .redirectErrorStream(true)
-                    .start();
+            ProcessBuilder builder = new ProcessBuilder(command.split("\\s+"))
+                    .directory(workingDir).redirectErrorStream(true);
+            // Generated project scripts do not need the backend's database, model or storage credentials.
+            var allowed = java.util.Set.of("PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+                    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL");
+            builder.environment().keySet().removeIf(key -> !allowed.contains(key.toUpperCase(java.util.Locale.ROOT)));
+            Process process = builder.start();
             // 异步读取命令输出，避免输出缓冲区写满导致子进程阻塞
             StringBuilder output = new StringBuilder();
             Thread outputReader = Thread.ofVirtual().start(() -> {

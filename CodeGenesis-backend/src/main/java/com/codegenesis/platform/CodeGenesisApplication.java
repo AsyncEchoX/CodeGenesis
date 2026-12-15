@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.batch.BatchAutoConfiguration;
 import org.springframework.cache.annotation.EnableCaching;
 
+@org.springframework.scheduling.annotation.EnableScheduling
 @EnableCaching
 @SpringBootApplication(exclude = {RedisEmbeddingStoreAutoConfiguration.class, BatchAutoConfiguration.class})
 @MapperScan("com.codegenesis.platform.mapper")

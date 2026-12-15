@@ -39,6 +39,11 @@ public class ChatHistory implements Serializable {
      */
     private String message;
 
+    /** Populated only on the owner's conversation page. No internal operation IDs in public results. */
+    @Column(ignore = true)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Integer versionNo;
+
     /**
      * user/ai
      */

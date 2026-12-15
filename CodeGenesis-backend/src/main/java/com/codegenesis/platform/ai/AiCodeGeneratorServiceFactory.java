@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import java.nio.file.Path;
 
 /**
  * AI 服务创建工厂
@@ -98,6 +99,12 @@ public class AiCodeGeneratorServiceFactory {
                 .build();
         // 从数据库中加载对话历史到记忆中
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
+        return createForMemory(codeGenType, chatMemory, null);
+    }
+
+    /** Each generation gets a fresh memory and private tools. Never write uncommitted text to app-wide Redis. */
+    public AiCodeGeneratorService createForMemory(CodeGenTypeEnum codeGenType, MessageWindowChatMemory chatMemory,
+                                                   Path workspace) {
         return switch (codeGenType) {
             // Vue 项目生成，使用工具调用和推理模型
             case VUE_PROJECT -> {
@@ -107,7 +114,7 @@ public class AiCodeGeneratorServiceFactory {
                         .chatModel(chatModel)
                         .streamingChatModel(reasoningStreamingChatModel)
                         .chatMemoryProvider(memoryId -> chatMemory)
-                        .tools(toolManager.getAllTools())
+                        .tools(workspace == null ? toolManager.getAllTools() : toolManager.workspaceTools(workspace))
                         // 处理工具调用幻觉问题
                         .hallucinatedToolNameStrategy(toolExecutionRequest ->
                                 ToolExecutionResultMessage.from(toolExecutionRequest,

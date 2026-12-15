@@ -19,6 +19,8 @@ public class CorsConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        // A sandboxed preview has an opaque origin. Only grant-scoped GETs accept it, with no credentials.
+        registry.addMapping("/app/version/site/**").allowedOrigins("*").allowCredentials(false).allowedMethods("GET");
         // 覆盖所有请求
         registry.addMapping("/**")
                 // 允许发送 Cookie

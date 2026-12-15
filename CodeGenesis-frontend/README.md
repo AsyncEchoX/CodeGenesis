@@ -30,6 +30,14 @@ npm run dev
 
 管理页面需要管理员权限。桌面端并排展示对话和实时预览，窄屏下使用标签切换。管理表格在手机上按记录分组显示字段和操作。
 
+## 历史版本
+
+使用单体后端并先完成[数据库升级](../docs/versions.md#升级已有实例)。应用所有者可以从工作台顶部或 AI 回复下的版本号进入历史视图。桌面端支持并排预览，手机端可在基准和选中版本之间切换。恢复生成新的工作版本，保留对话草稿、其他历史版本和线上站点。
+
+- [历史视图](src/components/version/VersionWorkspace.vue) 组织版本列表、双栏预览、源码差异和恢复确认。
+- [版本状态](src/composables/useVersionHistory.ts) 处理分页、操作状态、恢复和撤销。接口定义见 [appVersionController.ts](src/api/appVersionController.ts)。
+- [联调说明](../docs/versions.md#回归测试) 包含使用真实生产构建运行浏览器测试和生成截图的方法。
+
 ## 维护与验证
 
 - [App.vue](src/App.vue) 配置组件主题，[theme.css](src/styles/theme.css) 定义全局颜色、排版、焦点和响应式规则。

@@ -1,6 +1,9 @@
 spring:
   application:
     name: CodeGenesis-backend
+  mvc:
+    async:
+      request-timeout: 900000
   # session 配置
   session:
     store-type: redis
@@ -108,3 +111,6 @@ management:
   endpoint:
     health:
       show-details: never
+# 独立持久目录，不放入公开静态目录。多实例需要共享同一持久卷。
+code:
+  version-root: "${CODEGENESIS_VERSION_ROOT:.version-store}"

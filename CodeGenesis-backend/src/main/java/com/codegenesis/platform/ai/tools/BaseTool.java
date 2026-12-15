@@ -11,6 +11,14 @@ import java.nio.file.Paths;
  * 定义所有工具的通用接口
  */
 public abstract class BaseTool {
+    // Set only on new, operation-local instances. Singleton tools are reserved for the legacy workflow.
+    private Path workspace;
+
+    BaseTool inWorkspace(Path root) {
+        workspace = root.toAbsolutePath().normalize();
+        return this;
+    }
+
 
     /**
      * 安全解析项目内文件路径，严格限制在当前 appId 对应的 vue_project 目录内，防止绝对路径或 ../ 路径穿越
@@ -24,7 +32,7 @@ public abstract class BaseTool {
         if (appId == null || appId <= 0) {
             throw new IllegalArgumentException("无效的应用 ID");
         }
-        Path projectRoot = Paths.get(AppConstant.CODE_OUTPUT_ROOT_DIR, "vue_project_" + appId)
+        Path projectRoot = workspace != null ? workspace : Paths.get(AppConstant.CODE_OUTPUT_ROOT_DIR, "vue_project_" + appId)
                 .toAbsolutePath()
                 .normalize();
         String cleaned = relativePath == null ? "" : relativePath.trim();
@@ -44,6 +52,9 @@ public abstract class BaseTool {
         Path resolved = projectRoot.resolve(cleaned).normalize();
         if (!resolved.startsWith(projectRoot) || (!allowRoot && resolved.equals(projectRoot))) {
             throw new IllegalArgumentException("非法文件路径（越出项目目录）: " + relativePath);
+        }
+        for (Path part = resolved; part != null && part.startsWith(projectRoot); part = part.getParent()) {
+            if (java.nio.file.Files.isSymbolicLink(part)) throw new IllegalArgumentException("项目路径不能是链接");
         }
         return resolved;
     }

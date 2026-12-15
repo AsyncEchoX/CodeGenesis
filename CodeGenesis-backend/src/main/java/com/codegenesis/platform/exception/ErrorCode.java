@@ -12,6 +12,11 @@ public enum ErrorCode {
     TOO_MANY_REQUEST(42900, "请求过于频繁"),
     NOT_FOUND_ERROR(40400, "请求数据不存在"),
     FORBIDDEN_ERROR(40300, "禁止访问"),
+    VERSION_STALE(40901, "工作版本已更新，请刷新后再操作"),
+    VERSION_BUSY(40902, "应用正在处理其他操作，请稍后重试"),
+    VERSION_REQUEST_CONFLICT(40903, "请求编号已用于其他操作"),
+    VERSION_DAMAGED(40904, "版本文件不完整，原版本仍保留"),
+    VERSION_LIMIT(40905, "文件数量或大小超过快照限制"),
     SYSTEM_ERROR(50000, "系统内部异常"),
     OPERATION_ERROR(50001, "操作失败");
 

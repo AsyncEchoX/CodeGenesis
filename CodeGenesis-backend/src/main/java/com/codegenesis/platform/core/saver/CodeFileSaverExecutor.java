@@ -18,6 +18,14 @@ public class CodeFileSaverExecutor {
 
     private static final MultiFileCodeFileSaverTemplate multiFileCodeFileSaver = new MultiFileCodeFileSaverTemplate();
 
+    public static void saveInto(Object result, CodeGenTypeEnum type, java.nio.file.Path source) {
+        switch (type) {
+            case HTML -> htmlCodeFileSaver.saveInto((HtmlCodeResult) result, source);
+            case MULTI_FILE -> multiFileCodeFileSaver.saveInto((MultiFileCodeResult) result, source);
+            default -> throw new BusinessException(ErrorCode.PARAMS_ERROR, "不支持的代码生成类型");
+        }
+    }
+
     /**
      * 执行代码保存
      *

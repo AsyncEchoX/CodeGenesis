@@ -27,6 +27,8 @@ docker/data/
 *.sql.gz
 *.sql
 !CodeGenesis-backend/sql/create_table.sql
+!CodeGenesis-backend/sql/upgrade_versions.sql
+.version-store/
 *.log
 logs/
 tmp/

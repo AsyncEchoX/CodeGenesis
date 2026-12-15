@@ -14,6 +14,8 @@ public class AppDeployRequest implements Serializable {
      * 应用 id
      */
     private Long appId;
+    private Long expectedCurrentVersionId;
+    private String requestId;
 
     private static final long serialVersionUID = 1L;
 }

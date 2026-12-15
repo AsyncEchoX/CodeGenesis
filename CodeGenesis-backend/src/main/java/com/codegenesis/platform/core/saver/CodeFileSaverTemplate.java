@@ -22,6 +22,12 @@ public abstract class CodeFileSaverTemplate<T> {
      */
     private static final String FILE_SAVE_ROOT_DIR = AppConstant.CODE_OUTPUT_ROOT_DIR;
 
+    /** 保存至已分配的本轮工作目录。 */
+    public final void saveInto(T result, java.nio.file.Path directory) {
+        validateInput(result);
+        saveFiles(result, directory.toString());
+    }
+
     /**
      * 模板方法：保存代码的标准流程
      *

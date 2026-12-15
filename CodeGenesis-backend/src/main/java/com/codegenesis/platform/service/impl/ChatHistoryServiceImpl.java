@@ -1,5 +1,6 @@
 package com.codegenesis.platform.service.impl;
 
+import com.codegenesis.platform.version.VersionLedger;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
@@ -43,6 +44,9 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
     @Resource
     @Lazy
     private AppService appService;
+
+    @Resource
+    private VersionLedger versions;
 
     @Override
     public boolean addChatMessage(Long appId, String message, String messageType, Long userId) {
@@ -94,7 +98,12 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         queryRequest.setLastCreateTime(lastCreateTime);
         QueryWrapper queryWrapper = this.getQueryWrapper(queryRequest);
         // 查询数据
-        return this.page(Page.of(1, pageSize), queryWrapper);
+        Page<ChatHistory> page = this.page(Page.of(1, pageSize), queryWrapper);
+        if (loginUser != null && app.getUserId().equals(loginUser.getId())) {
+            var links = versions.messageVersions(appId, page.getRecords().stream().map(ChatHistory::getId).toList());
+            page.getRecords().forEach(row -> row.setVersionNo(links.get(row.getId())));
+        }
+        return page;
     }
 
     @Override
@@ -168,7 +177,7 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
             queryWrapper.orderBy(sortField, isAsc);
         } else {
             // 默认按创建时间降序排列
-            queryWrapper.orderBy("createTime", false);
+            queryWrapper.orderBy("createTime", false).orderBy("id", false);
         }
         return queryWrapper;
     }

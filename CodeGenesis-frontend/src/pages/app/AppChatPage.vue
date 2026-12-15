@@ -18,7 +18,19 @@
           {{ formatCodeGenType(appInfo.codeGenType) }}
         </a-tag>
       </div>
-      <div class="header-right">
+      <a-button v-if="opened" @click="opened = false">
+        <template #icon><ArrowLeftOutlined /></template>返回工作台
+      </a-button>
+      <div v-else class="header-right">
+        <a-button
+          v-if="isOwner"
+          aria-label="历史版本"
+          :disabled="isGenerating || deploying"
+          @click="openVersions()"
+        >
+          <template #icon><HistoryOutlined /></template>
+          <span class="btn-label">历史版本{{ head ? ' · V' + head.versionNo : '' }}</span>
+        </a-button>
         <a-button type="default" aria-label="应用详情" @click="showAppDetail">
           <template #icon>
             <InfoCircleOutlined />
@@ -30,7 +42,7 @@
           aria-label="下载代码"
           @click="downloadCode"
           :loading="downloading"
-          :disabled="!isOwner || isGenerating"
+          :disabled="!isOwner || isGenerating || versionBusy || deploying"
         >
           <template #icon>
             <DownloadOutlined />
@@ -41,7 +53,7 @@
           type="primary"
           @click="deployApp"
           :loading="deploying"
-          :disabled="!isOwner || isGenerating"
+          :disabled="!canWrite || !head"
         >
           <template #icon>
             <CloudUploadOutlined />
@@ -51,8 +63,25 @@
       </div>
     </div>
 
-    <!-- 双栏工作台主体 -->
-    <div class="workspace-switch" role="group" aria-label="切换工作区">
+    <VersionWorkspace
+      v-if="opened && isOwner"
+      :key="appId"
+      :app-id="appId"
+      :history="versions"
+      :focus-version="focusVersion"
+      :applied-version-id="appliedVersionId"
+      :busy="versionBusy || deploying || isGenerating"
+      :loading="versionsLoading"
+      :saving="savingVersion"
+      :error="versionError"
+      :undo="undo"
+      @refresh="refreshVersions($event, true)"
+      @restore="restore"
+      @baseline="importLegacy"
+      @close="opened = false"
+    />
+    <!-- v-show keeps unsent drafts, loaded pages and the editor alive. -->
+    <div v-show="!opened" class="workspace-switch" role="group" aria-label="切换工作区">
       <button type="button" :aria-pressed="activePane === 'chat'" @click="activePane = 'chat'">
         <MessageOutlined /> 对话
       </button>
@@ -64,7 +93,7 @@
         <DesktopOutlined /> 预览
       </button>
     </div>
-    <div class="main-content" :data-pane="activePane">
+    <div v-show="!opened" class="main-content" :data-pane="activePane">
       <!-- 左侧对话区域 -->
       <section class="chat-section">
         <div class="panel-header">
@@ -92,9 +121,47 @@
               ></template
             >
           </a-alert>
+          <a-alert
+            v-if="isOwner && versionError"
+            type="warning"
+            show-icon
+            message="版本记录加载失败，请重试后继续。"
+          >
+            <template #action
+              ><a-button size="small" @click="fetchAppInfo">重试</a-button></template
+            >
+          </a-alert>
+          <a-alert
+            v-else-if="isOwner && versions?.legacy"
+            type="info"
+            show-icon
+            message="修改前需先保存当前应用。Vue 工程将重新构建以验证源码。"
+          >
+            <template #action
+              ><a-button
+                size="small"
+                :loading="savingVersion"
+                :disabled="versionBusy"
+                @click="importLegacy"
+                >建立初始版本</a-button
+              ></template
+            >
+          </a-alert>
+          <a-alert
+            v-else-if="isOwner && versions?.active && !isGenerating"
+            type="info"
+            show-icon
+            message="应用正在处理中，完成后将自动刷新。"
+          />
           <!-- 加载更多历史 -->
           <div v-if="hasMoreHistory" class="load-more-container">
-            <a-button type="link" @click="loadMoreHistory" :loading="loadingHistory" size="small">
+            <a-button
+              type="link"
+              @click="loadMoreHistory"
+              :loading="loadingHistory"
+              :disabled="isGenerating"
+              size="small"
+            >
               加载更多历史消息
             </a-button>
           </div>
@@ -123,10 +190,17 @@
             </div>
             <div v-else class="ai-message">
               <div class="message-avatar">
-                <a-avatar src="/logo.svg" :size="32" class="avatar-ai" />
+                <a-avatar :src="logoUrl" :size="32" class="avatar-ai" />
               </div>
               <div class="message-content">
-                <MarkdownRenderer v-if="msg.content" :content="msg.content" />
+                <VersionReply
+                  v-if="isOwner && msg.versionNo"
+                  :content="msg.content"
+                  :version-no="msg.versionNo"
+                  :disabled="isGenerating || deploying"
+                  @open="openVersions"
+                />
+                <MarkdownRenderer v-else-if="msg.content" :content="msg.content" />
                 <div v-if="msg.loading" class="loading-indicator">
                   <a-spin size="small" />
                   <span>AI 正在思考并生成代码...</span>
@@ -216,7 +290,7 @@
                 type="primary"
                 @click="sendMessage"
                 :loading="isGenerating"
-                :disabled="!isOwner || !userInput.trim()"
+                :disabled="!canWrite || !userInput.trim()"
               >
                 <template #icon>
                   <SendOutlined />
@@ -344,6 +418,7 @@ import { VisualEditor, type ElementInfo } from '@/utils/visualEditor'
 import {
   ArrowLeftOutlined,
   MessageOutlined,
+  HistoryOutlined,
   DesktopOutlined,
   CloudUploadOutlined,
   SendOutlined,
@@ -354,6 +429,10 @@ import {
   GlobalOutlined,
   ReloadOutlined,
 } from '@ant-design/icons-vue'
+
+import { useVersionHistory } from '@/composables/useVersionHistory'
+import VersionWorkspace from '@/components/version/VersionWorkspace.vue'
+import VersionReply from '@/components/version/VersionReply.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -370,11 +449,13 @@ interface Message {
   content: string
   loading?: boolean
   createTime?: string
+  versionNo?: number
 }
 
 let localMsgSeq = 0
 const nextLocalMsgId = () => `local-${Date.now()}-${++localMsgSeq}`
 
+const logoUrl = import.meta.env.BASE_URL + 'logo.svg'
 const activePane = ref<'chat' | 'preview'>('chat')
 const historyFailed = ref(false)
 const messages = ref<Message[]>([])
@@ -385,21 +466,17 @@ const hasAutoSentInitialPrompt = ref(false)
 
 // SSE 连接与定时器生命周期管理
 let activeEventSource: EventSource | null = null
-let previewUpdateTimer: number | null = null
 
 const cleanupStreamAndTimers = () => {
   if (activeEventSource) {
     activeEventSource.close()
     activeEventSource = null
   }
-  if (previewUpdateTimer !== null) {
-    window.clearTimeout(previewUpdateTimer)
-    previewUpdateTimer = null
-  }
   isGenerating.value = false
 }
 
 // 对话历史相关
+let historySequence = 0
 const loadingHistory = ref(false)
 const hasMoreHistory = ref(false)
 const lastCreateTime = ref<string>()
@@ -437,6 +514,41 @@ const isOwner = computed(() => {
   )
 })
 
+const ownerId = computed(() => (isOwner.value ? String(loginUserStore.loginUser.id) : ''))
+const {
+  history: versions,
+  head,
+  busy: versionBusy,
+  loading: versionsLoading,
+  saving: savingVersion,
+  error: versionError,
+  opened,
+  undo,
+  open: openVersions,
+  focusVersion,
+  appliedVersionId,
+  refresh: refreshVersions,
+  restore,
+  importLegacy,
+  startRequest,
+  clearRequest,
+} = useVersionHistory(appId, ownerId, async () => {
+  await refreshAppMetadata()
+  await updatePreview(true)
+})
+const canWrite = computed(
+  () =>
+    isOwner.value &&
+    !isGenerating.value &&
+    !versionsLoading.value &&
+    !deploying.value &&
+    !versionBusy.value &&
+    !!versions.value &&
+    !versions.value.legacy &&
+    !versionError.value &&
+    !opened.value,
+)
+
 const isAdmin = computed(() => {
   return loginUserStore.loginUser.userRole === 'admin'
 })
@@ -469,6 +581,7 @@ const loadChatHistory = async (isLoadMore = false) => {
     hasMoreHistory.value = false
     return
   }
+  const sequence = ++historySequence
   loadingHistory.value = true
   historyFailed.value = false
   const container = messagesContainer.value
@@ -484,6 +597,7 @@ const loadChatHistory = async (isLoadMore = false) => {
       params.lastCreateTime = lastCreateTime.value
     }
     const res = await listAppChatHistory(params)
+    if (sequence !== historySequence) return
     if (res.data.code === 0 && res.data.data) {
       const chatHistories = res.data.data.records || []
       if (chatHistories.length > 0) {
@@ -494,6 +608,7 @@ const loadChatHistory = async (isLoadMore = false) => {
             type: (chat.messageType === 'user' ? 'user' : 'ai') as 'user' | 'ai',
             content: chat.message || '',
             createTime: chat.createTime,
+            versionNo: chat.versionNo,
           }))
           .reverse()
         if (isLoadMore) {
@@ -505,6 +620,9 @@ const loadChatHistory = async (isLoadMore = false) => {
           }
         } else {
           messages.value = historyMessages
+          await nextTick()
+          if (sequence !== historySequence) return
+          scrollToBottom()
         }
         // 更新游标
         lastCreateTime.value = chatHistories[chatHistories.length - 1]?.createTime
@@ -521,11 +639,12 @@ const loadChatHistory = async (isLoadMore = false) => {
       historyFailed.value = true
     }
   } catch (error) {
+    if (sequence !== historySequence) return
     historyFailed.value = true
     console.error('加载对话历史失败：', error)
     message.error('加载对话历史失败')
   } finally {
-    loadingHistory.value = false
+    if (sequence === historySequence) loadingHistory.value = false
   }
 }
 
@@ -539,7 +658,7 @@ const refreshAppMetadata = async () => {
   if (!appId.value) return
   try {
     const res = await getAppVoById({ id: appId.value })
-    if (res.data.code === 0 && res.data.data) {
+    if (res.data.code === 0 && res.data.data && String(res.data.data.id) === appId.value) {
       appInfo.value = res.data.data
     }
   } catch (error) {
@@ -560,13 +679,17 @@ const fetchAppInfo = async () => {
 
   try {
     const res = await getAppVoById({ id })
+    if (id !== appId.value) return
     if (res.data.code === 0 && res.data.data) {
       appInfo.value = res.data.data
 
       // 先加载对话历史（针对作者、管理员或公开精选应用）
-      await loadChatHistory()
+      await Promise.all([loadChatHistory(), isOwner.value ? refreshVersions() : Promise.resolve()])
+      if (id !== appId.value) return
       // 如果已有生成记录、已部署或属于精选案例，探测并展示预览
       if (
+        head.value ||
+        versions.value?.legacy ||
         messages.value.length >= 2 ||
         Boolean(appInfo.value.deployKey) ||
         isFeaturedApp.value ||
@@ -577,7 +700,8 @@ const fetchAppInfo = async () => {
       // 只有在是自己的应用且首次无对话历史时才自动发送初始提示词
       if (
         appInfo.value.initPrompt &&
-        isOwner.value &&
+        canWrite.value &&
+        !head.value &&
         messages.value.length === 0 &&
         historyLoaded.value &&
         !historyFailed.value &&
@@ -628,7 +752,7 @@ const handleSendKey = (event: KeyboardEvent) => {
 
 // 发送消息
 const sendMessage = async () => {
-  if (!userInput.value.trim() || isGenerating.value) {
+  if (!userInput.value.trim() || !canWrite.value) {
     return
   }
 
@@ -699,6 +823,8 @@ const generateCode = async (userMessage: string, aiMessageIndex: number) => {
     const params = new URLSearchParams({
       appId: currentStreamAppId || '',
       message: userMessage,
+      requestId: startRequest(),
+      expectedCurrentVersionId: head.value?.id ?? '0',
     })
 
     const url = `${baseURL}/app/chat/gen/code?${params}`
@@ -732,24 +858,51 @@ const generateCode = async (userMessage: string, aiMessageIndex: number) => {
       }
     }
 
-    eventSource.addEventListener('done', function () {
+    let committed = false
+    eventSource.addEventListener('version-saved', (event: MessageEvent) => {
+      if (streamCompleted || appId.value !== currentStreamAppId) return
+      committed = true
+      try {
+        const saved = JSON.parse(event.data)
+        if (messages.value[aiMessageIndex])
+          messages.value[aiMessageIndex].versionNo = saved.versionNo
+      } catch {
+        /* A full refresh below still resolves the current version. */
+      }
+      clearRequest()
+    })
+    eventSource.addEventListener('done', async () => {
       if (streamCompleted) return
       closeCurrentStream(eventSource)
-      isGenerating.value = false
-
       if (appId.value !== currentStreamAppId) return
-      previewUpdateTimer = window.setTimeout(async () => {
-        previewUpdateTimer = null
+      try {
+        const old = head.value?.id
+        await refreshVersions()
         if (appId.value !== currentStreamAppId) return
-        await refreshAppMetadata()
-        await updatePreview(true)
-      }, 400)
+        if (committed || head.value?.id !== old) {
+          await refreshAppMetadata()
+          await updatePreview(true)
+          const answer = messages.value[aiMessageIndex]
+          if (answer) {
+            answer.loading = false
+            if (!answer.content) answer.content = '已保存最新工作版本。'
+          }
+        } else {
+          handleError(new Error('未收到成功保存的版本'), aiMessageIndex)
+        }
+      } finally {
+        if (appId.value === currentStreamAppId) isGenerating.value = false
+      }
     })
 
     eventSource.addEventListener('business-error', function (event: MessageEvent) {
       if (streamCompleted) return
       closeCurrentStream(eventSource)
+      if (appId.value !== currentStreamAppId) return
       isGenerating.value = false
+      clearRequest()
+      void refreshVersions(false, true)
+      if (!userInput.value) userInput.value = userMessage.slice(0, 1000)
 
       try {
         const errorData = JSON.parse(event.data)
@@ -777,10 +930,22 @@ const generateCode = async (userMessage: string, aiMessageIndex: number) => {
       closeCurrentStream(eventSource)
       if (appId.value !== currentStreamAppId) return
 
+      void refreshVersions(false, true)
+      if (committed) {
+        const answer = messages.value[aiMessageIndex]
+        if (answer) {
+          answer.loading = false
+          if (!answer.content) answer.content = '本次生成已保存。'
+        }
+        isGenerating.value = false
+        return
+      }
+      if (!userInput.value) userInput.value = userMessage.slice(0, 1000)
       if (fullContent) {
         isGenerating.value = false
         if (messages.value[aiMessageIndex]) {
-          messages.value[aiMessageIndex].content = `${fullContent}\n\n⚠️ 流式连接已中断，若预览未更新请重试。`
+          messages.value[aiMessageIndex].content =
+            `${fullContent}\n\n⚠️ 流式连接已中断，若预览未更新请重试。`
           messages.value[aiMessageIndex].loading = false
         }
         message.warning('生成连接中断，请检查预览结果')
@@ -812,7 +977,8 @@ const updatePreview = async (bustCache = false) => {
   if (!appId.value) return
   const targetAppId = appId.value
   const codeGenType = appInfo.value?.codeGenType || CodeGenTypeEnum.HTML
-  const basePreviewUrl = getStaticPreviewUrl(codeGenType, targetAppId)
+  const versionId = head.value?.id
+  const basePreviewUrl = getStaticPreviewUrl(codeGenType, targetAppId, versionId)
 
   if (isEditMode.value) {
     visualEditor.disableEditMode()
@@ -827,7 +993,7 @@ const updatePreview = async (bustCache = false) => {
       credentials: 'include',
       cache: 'no-store',
     })
-    if (appId.value !== targetAppId) return
+    if (appId.value !== targetAppId || versionId !== head.value?.id) return
     if (probeResp.ok) {
       previewUnavailable.value = false
       previewUrl.value = bustCache ? `${basePreviewUrl}?t=${Date.now()}` : basePreviewUrl
@@ -836,7 +1002,7 @@ const updatePreview = async (bustCache = false) => {
       previewUnavailable.value = true
     }
   } catch {
-    if (appId.value !== targetAppId) return
+    if (appId.value !== targetAppId || versionId !== head.value?.id) return
     previewUrl.value = ''
     previewUnavailable.value = true
   }
@@ -906,25 +1072,35 @@ const deployApp = async () => {
     return
   }
 
+  const targetId = appId.value
   deploying.value = true
   try {
     const res = await deployAppApi({
       appId: appId.value,
+      requestId: startRequest(),
+      expectedCurrentVersionId: head.value?.id,
     })
 
+    if (targetId !== appId.value) return
     if (res.data.code === 0 && res.data.data) {
       deployUrl.value = res.data.data
       deployModalVisible.value = true
       message.success('部署成功')
+      clearRequest()
       await refreshAppMetadata()
     } else {
+      clearRequest()
       message.error('部署失败：' + res.data.message)
     }
   } catch (error) {
+    if (targetId !== appId.value) return
     console.error('部署失败：', error)
-    message.error('部署失败，请重试')
+    message.warning('尚未确认部署结果，正在同步版本状态')
   } finally {
-    deploying.value = false
+    if (targetId === appId.value) {
+      await refreshVersions(false, true)
+      if (targetId === appId.value) deploying.value = false
+    }
   }
 }
 
@@ -1010,9 +1186,15 @@ watch(
   (newId, oldId) => {
     if (newId && newId !== oldId) {
       cleanupStreamAndTimers()
+      deploying.value = false
+      deployModalVisible.value = false
+      appInfo.value = undefined
+      userInput.value = ''
       messages.value = []
       lastCreateTime.value = undefined
       hasMoreHistory.value = false
+      historySequence++
+      loadingHistory.value = false
       historyLoaded.value = false
       historyFailed.value = false
       hasAutoSentInitialPrompt.value = false
@@ -1559,6 +1741,14 @@ onUnmounted(() => {
   }
   .message-content {
     max-width: calc(100% - 42px);
+  }
+}
+@media (max-width: 870px) {
+  .header-right .btn-label {
+    display: none;
+  }
+  .header-right :deep(.ant-btn) {
+    padding-inline: 10px;
   }
 }
 @media (max-width: 680px) {

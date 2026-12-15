@@ -1,5 +1,6 @@
 package com.codegenesis.platform.service;
 
+import com.codegenesis.platform.version.VersionGeneration;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
 import com.codegenesis.platform.model.dto.app.AppAddRequest;
@@ -22,9 +23,12 @@ public interface AppService extends IService<App> {
      * @param appId     应用 ID
      * @param message   提示词
      * @param loginUser 登录用户
-     * @return
+     * @param expectedCurrentVersionId 浏览器上次确认的工作版本，首次生成为 0
+     * @param requestId 本轮请求号，重试时沿用
+     * @return 生成片段与提交成功事件
      */
-    Flux<String> chatToGenCode(Long appId, String message, User loginUser);
+    Flux<VersionGeneration.Event> chatToGenCode(
+            Long appId, String message, User loginUser, Long expectedCurrentVersionId, String requestId);
 
     /**
      * 创建应用
@@ -40,9 +44,11 @@ public interface AppService extends IService<App> {
      *
      * @param appId     应用 ID
      * @param loginUser 登录用户
+     * @param expectedCurrentVersionId 待部署的工作版本
+     * @param requestId 发布请求号
      * @return 可访问的部署地址
      */
-    String deployApp(Long appId, User loginUser);
+    String deployApp(Long appId, User loginUser, Long expectedCurrentVersionId, String requestId);
 
     /**
      * 异步生成应用截图并更新封面
