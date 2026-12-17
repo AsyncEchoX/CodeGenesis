@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * AI 代码生成门面类，组合代码生成和保存功能
@@ -111,6 +112,8 @@ public class AiCodeGeneratorFacade {
      */
     private Flux<String> processTokenStream(TokenStream tokenStream, Long appId) {
         return Flux.create(sink -> {
+            var finished = new CompletableFuture<Void>();
+            sink.onDispose(() -> finished.complete(null));
             tokenStream.onPartialResponse((String partialResponse) -> {
                         AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
                         sink.next(JSONUtil.toJsonStr(aiResponseMessage));
@@ -124,15 +127,17 @@ public class AiCodeGeneratorFacade {
                         sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
                     })
                     .onCompleteResponse((ChatResponse response) -> {
-                        // 执行 Vue 项目构建（同步执行，确保预览时项目已就绪）
+                        if (sink.isCancelled()) return;
                         String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId;
-                        vueProjectBuilder.buildProject(projectPath);
-                        sink.complete();
+                        try {
+                            var result = vueProjectBuilder.checkProject(projectPath, finished);
+                            if (result.passed()) sink.complete();
+                            else sink.error(new BusinessException(ErrorCode.OPERATION_ERROR, result.message()));
+                        } catch (RuntimeException ex) {
+                            sink.error(ex);
+                        }
                     })
-                    .onError((Throwable error) -> {
-                        error.printStackTrace();
-                        sink.error(error);
-                    })
+                    .onError(sink::error)
                     .start();
         });
     }

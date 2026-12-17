@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * AI 代码生成门面类，组合代码生成和保存功能
@@ -110,11 +111,13 @@ public class AiCodeGeneratorFacade {
      * @return Flux<String> 流式响应
      */
     private Flux<String> processTokenStream(TokenStream tokenStream, Long appId) {
-        return consume(tokenStream, () -> {
-            String path = AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId;
-            if (!vueProjectBuilder.buildProject(path)) {
-                throw new BusinessException(ErrorCode.OPERATION_ERROR, "Vue 构建失败");
-            }
+        return Flux.defer(() -> {
+            var finished = new CompletableFuture<Void>();
+            return consume(tokenStream, () -> {
+                String path = AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId;
+                var result = vueProjectBuilder.checkProject(path, finished);
+                if (!result.passed()) throw new BusinessException(ErrorCode.OPERATION_ERROR, result.message());
+            }).doFinally(signal -> finished.complete(null));
         });
     }
 

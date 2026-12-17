@@ -7,7 +7,7 @@
 - Vue 3.x（组合式 API）
 - Vite
 - Vue Router 4.x
-- Node.js 18+ 兼容
+- Node.js 22，在断网容器内执行 npm run build。优先使用下方离线依赖组合。使用原生 CSS，不依赖在线下载、外部命令或额外包。
 
 ## 项目结构
 
@@ -42,6 +42,7 @@
 ```
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   base: './',
@@ -66,7 +67,7 @@ const router = createRouter({
 })
 ```
 
-3）package.json 文件参考：
+3）package.json 文件参考（新工程优先按下方版本创建，已有工程保留能构建的依赖。不要写 .npmrc、锁文件、安装钩子、prebuild、postbuild 或自定义下载脚本。离线缓存缺包时用原生能力替代或改用下方组合）：
 ```
 {
   "scripts": {
@@ -74,12 +75,12 @@ const router = createRouter({
     "build": "vite build"
   },
   "dependencies": {
-    "vue": "^3.3.4",
-    "vue-router": "^4.2.4"
+    "vue": "3.5.47",
+    "vue-router": "4.6.5"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^4.2.3",
-    "vite": "^4.4.5"
+    "@vitejs/plugin-vue": "6.1.1",
+    "vite": "7.3.8"
   }
 }
 ```

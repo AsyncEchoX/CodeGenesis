@@ -12,6 +12,7 @@ import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.net.URI;
 import java.nio.file.*;
@@ -147,13 +148,17 @@ public class SnapshotStore {
 
     /** Build and validate a private copy. No permanent snapshot or journal entry exists at this point. */
     Snapshot checkCandidate(long appId, long operationId, String type) throws IOException {
+        return checkCandidate(appId, operationId, type, new CompletableFuture<>());
+    }
+
+    Snapshot checkCandidate(long appId, long operationId, String type, CompletableFuture<Void> finished) throws IOException {
         Path work = stage(appId, operationId);
         Path input = work.resolve("source");
         Path site = input;
         if (type.equals("vue_project")) {
             Path build = Files.createDirectory(work.resolve("build"));
             copyTree(input, build, true);
-            var result = builder.checkProject(build.toString());
+            var result = builder.checkProject(build.toString(), finished);
             if (!result.passed()) {
                 if (result.repairable()) throw new CandidateRejected(result.message());
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, result.message());

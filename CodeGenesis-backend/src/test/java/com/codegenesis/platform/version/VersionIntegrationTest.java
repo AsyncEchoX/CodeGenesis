@@ -49,6 +49,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipInputStream;
 
+import static com.codegenesis.platform.core.builder.SandboxContainers.containers;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 import static org.junit.jupiter.api.Assertions.*;
@@ -155,7 +156,7 @@ class VersionIntegrationTest {
     }
 
     long generate(String prompt, long expected, String id) {
-        var events = generator.generate(app,uid,prompt,expected,id).collectList().block(Duration.ofSeconds(20));
+        var events = generator.generate(app,uid,prompt,expected,id).collectList().block(Duration.ofSeconds(90));
         assertNotNull(events);
         assertEquals("version-saved",events.getLast().name());
         return Long.parseLong(events.getLast().data().get("versionId").toString());
@@ -443,12 +444,8 @@ class VersionIntegrationTest {
         assertEquals(9,ledger.revision(app,ledger.owner(app,uid).head()).versionNo());
     }
 
-    @Test
-    @EnabledIfEnvironmentVariable(named="CODEGENESIS_VERSION_UI", matches="true")
-    void vueBuildIsFreshAndCanBeRestoredWithoutRebuilding() throws Exception {
+    private void mockVueProject() {
         db.update("UPDATE app SET codeGenType='vue_project' WHERE id=?", app);
-        var modules=Path.of("../CodeGenesis-frontend/node_modules").toAbsolutePath().normalize();
-        assertTrue(Files.isRegularFile(modules.resolve("vite/dist/node/index.js")));
         var stage = new AtomicReference<Path>();
         var firstRepair = new java.util.concurrent.atomic.AtomicBoolean(true);
         var model = mock(AiCodeGeneratorService.class);
@@ -459,22 +456,34 @@ class VersionIntegrationTest {
         when(model.generateVueProjectCodeStream(anyLong(),anyString())).thenAnswer(invocation -> {
             String change = invocation.getArgument(1);
             Path src=stage.get();
-            if (!Files.exists(src.resolve("package.json"))) {
+            if (change.equals("slow")) {
                 Files.writeString(src.resolve("package.json"),"""
-                        {"name":"sample-project","private":true,"version":"1.0.0","scripts":{"build":"node build.mjs"}}
+                        {"name":"slow","version":"1.0.0","scripts":{"build":"node wait.mjs"}}
                         """);
-                Files.writeString(src.resolve("build.mjs"),"""
-                        import {build} from '%s'
-                        await build({base:'./',resolve:{alias:{vue:'%s'}}})
-                        """.formatted(modules.resolve("vite/dist/node/index.js").toUri(),
-                        modules.resolve("vue/dist/vue.esm-browser.prod.js").toString().replace('\\','/')));
+                Files.writeString(src.resolve("wait.mjs"), "setInterval(() => {}, 1000)");
+            } else if (!Files.exists(src.resolve("package.json"))) {
+                Files.writeString(src.resolve("package.json"),"""
+                        {"name":"sample-project","private":true,"version":"1.0.0","type":"module",
+                         "scripts":{"build":"vite build"},
+                         "dependencies":{"vue":"3.5.47","vue-router":"4.6.5"},
+                         "devDependencies":{"vite":"7.3.8","@vitejs/plugin-vue":"6.1.1"}}
+                        """);
+                Files.writeString(src.resolve("vite.config.mjs"),"""
+                        import vue from '@vitejs/plugin-vue'
+                        export default { base: './', plugins: [vue()] }
+                        """);
                 Files.writeString(src.resolve("index.html"),"""
                         <html><div id="demo"></div><script type="module" src="./main.js"></script></html>
                         """);
+                Files.writeString(src.resolve("main.js"),"""
+                        import { createApp } from 'vue'
+                        import App from './App.vue'
+                        createApp(App).mount('#demo')
+                        """);
             }
             boolean broken = change.equals("broken") || (change.equals("repair") && firstRepair.getAndSet(false));
-            Files.writeString(src.resolve("main.js"), broken ? "const =" :
-                    "import {createApp,h} from 'vue';createApp({render:()=>h('h1','"+change+"')}).mount('#demo')");
+            Files.writeString(src.resolve("App.vue"), broken ? "<template><h1>" :
+                    "<template><h1>" + change + "</h1></template>");
             var tokens = mock(dev.langchain4j.service.TokenStream.class,RETURNS_SELF);
             var partial = new AtomicReference<java.util.function.Consumer<String>>();
             var done = new AtomicReference<java.util.function.Consumer<Object>>();
@@ -483,6 +492,42 @@ class VersionIntegrationTest {
             doAnswer(c->{partial.get().accept("已修改页面");done.get().accept(null);return null;}).when(tokens).start();
             return tokens;
         });
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="CODEGENESIS_VUE_SANDBOX_IT", matches="true")
+    void stoppingDuringVueBuildRemovesWorkerAndFencesCommit() throws Exception {
+        mockVueProject();
+        long head = generate("first", 0, "vue_cancel_base");
+        var before = containers();
+        var result = generator.generate(app, uid, "slow", head, "vue_cancel_wait", "TEAM").collectList().toFuture();
+        try {
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (containers().equals(before) && !result.isDone() && System.nanoTime() < until) Thread.sleep(150);
+            assertNotEquals(before, containers());
+            var operation = ledger.operation(app, "vue_cancel_wait");
+            assertEquals("BUILDING", operation.state());
+            var stop = post("/app/version/cancel", Map.of("appId", app, "requestId", "vue_cancel_wait"));
+            assertEquals("CANCELLED", stop.at("/data/state").asText());
+            var error = assertThrows(ExecutionException.class, () -> result.get(15, TimeUnit.SECONDS));
+            assertEquals(40906, ((BusinessException) error.getCause()).getCode());
+            until = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+            while (!containers().equals(before) && System.nanoTime() < until) Thread.sleep(150);
+            assertEquals(before, containers());
+            assertNull(ledger.owner(app, uid).active());
+            assertEquals(head, ledger.owner(app, uid).head());
+            assertEquals(1, ledger.list(app, Integer.MAX_VALUE, 10).size());
+            assertFalse(Files.exists(store.stage(app, operation.id())));
+            verifyNoInteractions(reviewer);
+        } finally {
+            result.cancel(true);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="CODEGENESIS_VERSION_UI", matches="true")
+    void vueBuildIsFreshAndCanBeRestoredWithoutRebuilding() throws Exception {
+        mockVueProject();
         long one=generate("first",0,"vue_first");
         long two=generate("second",one,"vue_second");
         var current=versions.snapshot(app,two,true);
@@ -498,9 +543,9 @@ class VersionIntegrationTest {
         var recovered=versions.restore(uid,new RestoreRequest(app,one,two,"restore_vue"));
         assertEquals(3,recovered.versionNo());
         assertEquals(ledger.revision(app,one).snapshotKey(),recovered.snapshotKey());
-        assertTrue(Files.readString(versions.download(app,uid).resolve("main.js")).contains("first"));
+        assertTrue(Files.readString(versions.download(app,uid).resolve("App.vue")).contains("first"));
         when(reviewer.chat(any(SystemMessage.class), any(UserMessage.class))).thenReturn(answer(ACCEPT));
-        generator.generate(app, uid, "repair", recovered.id(), "vue_repair", "TEAM").blockLast(Duration.ofSeconds(60));
+        generator.generate(app, uid, "repair", recovered.id(), "vue_repair", "TEAM").blockLast(Duration.ofSeconds(180));
         long fixed = ledger.owner(app, uid).head();
         assertEquals(4, ledger.revision(app, fixed).versionNo());
         var report = versions.report(app, uid, fixed);
@@ -508,7 +553,7 @@ class VersionIntegrationTest {
         assertEquals(List.of("REJECTED", "PASSED"), report.steps().stream()
                 .filter(s -> s.phase().equals("BUILD")).map(GenerationReport.Step::status).toList());
         verify(reviewer, times(1)).chat(any(SystemMessage.class), any(UserMessage.class));
-        assertTrue(Files.readString(versions.download(app, uid).resolve("main.js")).contains("repair"));
+        assertTrue(Files.readString(versions.download(app, uid).resolve("App.vue")).contains("repair"));
     }
 
     @Test

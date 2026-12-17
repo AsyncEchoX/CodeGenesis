@@ -1,0 +1,20 @@
+{
+  "name": "codegenesis-vue-offline-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "vue": "3.5.47",
+    "vue-router": "4.6.5",
+    "vite": "7.3.8",
+    "@vitejs/plugin-vue": "6.1.1",
+    "vite4": "npm:vite@4.5.14",
+    "vite5": "npm:vite@5.4.21",
+    "vite6": "npm:vite@6.4.6",
+    "vite8": "npm:vite@8.4.4",
+    "plugin-vue4": "npm:@vitejs/plugin-vue@4.6.2",
+    "plugin-vue5": "npm:@vitejs/plugin-vue@5.2.4",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.4.3",
+    "@types/node": "22.20.8"
+  }
+}

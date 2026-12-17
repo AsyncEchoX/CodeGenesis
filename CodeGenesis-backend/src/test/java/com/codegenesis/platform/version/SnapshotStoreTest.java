@@ -60,10 +60,10 @@ class SnapshotStoreTest {
         var dir = store.prepare(30, 10, null);
         Files.writeString(dir.resolve("package.json"), "{}");
         Files.writeString(Files.createDirectories(dir.resolve("dist")).resolve("index.html"), "<html>stale</html>");
-        when(builder.checkProject(anyString())).thenReturn(new VueProjectBuilder.Result(false, true, "构建失败"));
+        when(builder.checkProject(anyString(), any())).thenReturn(new VueProjectBuilder.Result(false, true, "构建失败"));
         assertThrows(BusinessException.class, () -> seal(30, 10, "vue_project"));
         store.prepare(30, 11, dir);
-        when(builder.checkProject(anyString())).thenAnswer(call -> {
+        when(builder.checkProject(anyString(), any())).thenAnswer(call -> {
             Path build = Path.of(call.<String>getArgument(0));
             assertFalse(Files.exists(build.resolve("dist")));
             Files.writeString(build.resolve("package.json"), "overwritten");

@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static com.codegenesis.platform.exception.ErrorCode.*;
 
@@ -88,6 +89,7 @@ public class VersionGeneration {
                     })
                     .doOnCancel(() -> ledger.fail(t, null))
                     .doFinally(signal -> {
+                        run.finished.complete(null);
                         if (run.session != null) run.session.stream().close();
                         versions.release(t);
                     });
@@ -100,6 +102,7 @@ public class VersionGeneration {
         final String prompt;
         final GenerationMode mode;
         final GenerationTrace trace;
+        final CompletableFuture<Void> finished = new CompletableFuture<>();
         final long appId;
         final long opId;
         final MonitorContext context;
@@ -191,12 +194,13 @@ public class VersionGeneration {
         Flux<Event> check(int round, String reply) {
             trace.finishDevelopment(session.stream().finishRound());
             trace.start(vue ? "BUILD" : "CHECK", round);
-            return Flux.just(progress()).concatWith(Flux.defer(() -> {
+            // Offload blocking checks. The per-run completion signal also stops Docker when SSE ends without an interrupt.
+            var checked = Mono.fromCallable(() -> {
                 ledger.stage(ticket, vue ? "BUILDING" : "VERIFYING");
                 SnapshotStore.Snapshot candidate;
                 try {
                     if (!vue) saveText(reply, type, source);
-                    candidate = store.checkCandidate(appId, opId, ticket.app().type());
+                    candidate = store.checkCandidate(appId, opId, ticket.app().type(), finished);
                 } catch (CandidateRejected defect) {
                     trace.finish("REJECTED", defect.getMessage());
                     return repair(round, reply, defect.getMessage());
@@ -204,9 +208,10 @@ public class VersionGeneration {
                     throw SnapshotStore.damaged();
                 }
                 trace.compare(base, candidate);
-                trace.finish("PASSED", vue ? "Vue 构建、入口与本地依赖检查通过" : "页面结构与本地脚本、样式引用检查通过");
+                trace.finish("PASSED", vue ? "Vue 断网沙箱构建、入口与本地依赖检查通过" : "页面结构与本地脚本、样式引用检查通过");
                 return mode == GenerationMode.TEAM ? review(round, reply, candidate) : save(round, reply, candidate);
-            }));
+            }).subscribeOn(Schedulers.boundedElastic());
+            return Flux.just(progress()).concatWith(checked.flatMapMany(events -> events));
         }
 
         Flux<Event> review(int round, String reply, SnapshotStore.Snapshot candidate) {
