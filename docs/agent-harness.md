@@ -10,7 +10,7 @@
 
 本文围绕这个案例讲解任务编排、工具权限、自动修复、版本提交、取消与回滚。面向使用工作台的产品人员、接手代码的开发者，以及准备项目演示的同学。
 
-[源代码基准 `277b1d5`](https://github.com/jcp05204-sudo/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) · [项目仓库](https://github.com/jcp05204-sudo/CodeGenesis) · [使用与验证](#verify)
+[源代码基准 `277b1d5`](https://github.com/AsyncEchoX/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) · [项目仓库](https://github.com/AsyncEchoX/CodeGenesis) · [使用与验证](#verify)
 
 截图取自独立测试账号和真实浏览器。演示站点及模型响应来自可复现的测试场景，图中耗时不能用来估算线上性能。
 
@@ -58,7 +58,7 @@
 
 这个场景有两个独立的验证层。测试使用预设的审查回复稳定复现退回路径，Chrome 再真实点击按钮并数出可见条目。只有后者能够证明示例中的交互确实运行了。
 
-[VersionIntegrationTest.java · L321-385](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L321-L385) · [VersionBrowser.java · L127-202](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionBrowser.java#L127-L202)
+[VersionIntegrationTest.java · L321-385](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L321-L385) · [VersionBrowser.java · L127-202](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionBrowser.java#L127-L202)
 
 <a id="modes"></a>
 
@@ -78,7 +78,7 @@
 
 三种模式共用版本锁、文件检查和提交事务。双 Agent 使用独立的模型调用，有额外的输入、输出和等待成本。Vue 还可能产生多次工具往返，因此「三轮」不能当成「最多三次计费请求」。
 
-[GenerationMode.java · L7-26](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationMode.java#L7-L26) · [GenerationModePicker.vue · L13-39](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/GenerationModePicker.vue#L13-L39) · [generation.ts · L34-47](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/utils/generation.ts#L34-L47)
+[GenerationMode.java · L7-26](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationMode.java#L7-L26) · [GenerationModePicker.vue · L13-39](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/GenerationModePicker.vue#L13-L39) · [generation.ts · L34-47](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/utils/generation.ts#L34-L47)
 
 <a id="architecture"></a>
 
@@ -111,7 +111,7 @@ flowchart TB
 | 程序编排器 | 控制顺序、校验、超时和重试 | 无权跳过当前版本与租约检查 |
 | 版本服务 | 校验权限，更新工作指针与操作结果 | 发布需要另一次明确操作 |
 
-[VersionGeneration.java · L98-119](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L98-L119) · [ToolManager.java · L54-61](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/tools/ToolManager.java#L54-L61) · [AppController.java · L67-83](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L67-L83)
+[VersionGeneration.java · L98-119](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L98-L119) · [ToolManager.java · L54-61](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/tools/ToolManager.java#L54-L61) · [AppController.java · L67-83](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L67-L83)
 
 <a id="sequence"></a>
 
@@ -149,7 +149,7 @@ sequenceDiagram
 
 如果第一轮就通过，图中间的反馈与重试自然省略。如果第一轮没有通过程序检查，系统会先修复，节省一次无意义的审查调用。达到预算或审查服务不可用时，流程会终止。
 
-[VersionGeneration.java · L69-87](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L69-L87) · [VersionGeneration.java · L212-228](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L212-L228)
+[VersionGeneration.java · L69-87](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L69-L87) · [VersionGeneration.java · L212-228](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L212-L228)
 
 <a id="models"></a>
 
@@ -169,7 +169,7 @@ public Session openSession(CodeGenTypeEnum type, long actor) {
 }
 ```
 
-[AiCodeGeneratorServiceFactory.java · L121-127](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/AiCodeGeneratorServiceFactory.java#L121-L127)
+[AiCodeGeneratorServiceFactory.java · L121-127](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/AiCodeGeneratorServiceFactory.java#L121-L127)
 
 有个人设置时，开发端使用该配置创建的流式客户端，审查端使用对应的普通对话客户端。中途修改设置影响下一次新任务。个人密钥失效会明确报错，系统不会偷偷改用平台密钥。
 
@@ -183,13 +183,13 @@ public Session openSession(CodeGenTypeEnum type, long actor) {
 response = model.chat(SystemMessage.from(INSTRUCTION), UserMessage.from(input));
 ```
 
-[CodeReviewer.java · L61](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L61)
+[CodeReviewer.java · L61](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L61)
 
 审查请求只包含系统规则与序列化材料，不携带开发端聊天记忆、工具声明和文件句柄。两种角色可以使用同一底层模型，独立性来自不同上下文和权限。同一模型也可能在两种角色里犯相同错误，因此保留了程序检查和人工预览。
 
 **源码验证。** 本地 HTTP 测试在开发与审查之间切换个人设置，逐项核对请求地址、模型、授权头和消息数量，再断言开发端的历史标记没有传给审查端。
 
-[PersonalModelTest.java · L162-189](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/PersonalModelTest.java#L162-L189) · [AiCodeGeneratorServiceFactory.java · L140-155](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/AiCodeGeneratorServiceFactory.java#L140-L155)
+[PersonalModelTest.java · L162-189](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/PersonalModelTest.java#L162-L189) · [AiCodeGeneratorServiceFactory.java · L140-155](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/AiCodeGeneratorServiceFactory.java#L140-L155)
 
 <a id="memory"></a>
 
@@ -210,7 +210,7 @@ while (cursor != null && seen.size() < 128 && seen.add(cursor) && turns.size() <
     }
 ```
 
-[VersionLedger.java · L346-353](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L346-L353)
+[VersionLedger.java · L346-353](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L346-L353)
 
 遇到恢复记录，游标跳转到 `restoredFromVersionId`。普通生成版本按 `previousVersionId` 继续回溯。每次读取对应操作的有效聊天记录，只有完整的两条消息才作为一组加入，并恢复成从旧到新的顺序。
 
@@ -228,7 +228,7 @@ while (cursor != null && seen.size() < 128 && seen.add(cursor) && turns.size() <
 
 每轮开发使用新的、最多 28 条消息的内存窗口。前一轮的诊断与候选只作为临时修复材料，保存时只写用户需求和最终回复。失败操作的提示仍可在聊天列表查看，但没有成功版本指向它。
 
-[VersionLedger.java · L343-366](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L343-L366) · [VersionGeneration.java · L273-288](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L273-L288) · [VersionGeneration.java · L152-168](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L152-L168)
+[VersionLedger.java · L343-366](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L343-L366) · [VersionGeneration.java · L273-288](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L273-L288) · [VersionGeneration.java · L152-168](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L152-L168)
 
 <a id="checks"></a>
 
@@ -246,7 +246,7 @@ private static void saveText(String reply, CodeGenTypeEnum type, Path source) {
 }
 ```
 
-[VersionGeneration.java · L254-260](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L254-L260)
+[VersionGeneration.java · L254-260](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L254-L260)
 
 这里显式检查空入口。返回 `CandidateRejected` 表示候选代码存在可修复的问题。一般异常不会自动进入下一轮，例如读写磁盘失败、快照损坏或应用所有者发生变化。
 
@@ -264,7 +264,7 @@ private static void saveText(String reply, CodeGenTypeEnum type, Path source) {
 
 多文件用例首轮输出了一份样式，却引用了缺失的脚本。第二轮改为引用样式，但没有重新输出它。如果保留首轮的 `style.css`，第二轮就会误通过。测试要求第三轮真正输出一套自洽文件，最终源码只包含 `index.html`。
 
-[SnapshotStore.java · L215-240](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L215-L240) · [SnapshotStore.java · L137-147](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L137-L147) · [VersionIntegrationTest.java · L754-767](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L754-L767)
+[SnapshotStore.java · L215-240](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L215-L240) · [SnapshotStore.java · L137-147](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L137-L147) · [VersionIntegrationTest.java · L754-767](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L754-L767)
 
 <a id="build"></a>
 
@@ -297,7 +297,7 @@ if (Files.isRegularFile(lock, NOFOLLOW_LINKS)) Files.copy(lock, input.resolve("p
 site = build.resolve("dist");
 ```
 
-[SnapshotStore.java · L156-163](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L156-L163)
+[SnapshotStore.java · L156-163](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L156-L163)
 
 修复阶段保留模型刚编辑过的 Vue 源码，删除本轮的 `build` 与 `pending`，再次从源码创建干净副本。这样第二次构建不能沿用旧 `dist`，构建脚本对副本普通源码的临时改写也不会被当作用户修改保存。
 
@@ -309,7 +309,7 @@ site = build.resolve("dist");
 
 构建依然使用主机进程。目录分离能防止正常流程里的版本串写，不能隔离恶意构建脚本。公网运行需要单独的受限构建环境。
 
-[VueProjectBuilder.java · L42-53](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/core/builder/VueProjectBuilder.java#L42-L53) · [VueProjectBuilder.java · L97-112](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/core/builder/VueProjectBuilder.java#L97-L112)
+[VueProjectBuilder.java · L42-53](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/core/builder/VueProjectBuilder.java#L42-L53) · [VueProjectBuilder.java · L97-112](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/core/builder/VueProjectBuilder.java#L97-L112)
 
 <a id="evidence"></a>
 
@@ -324,7 +324,7 @@ record Evidence(String requirement, String type, List<String> removed, Map<Strin
                 int omitted, List<String> truncated) {}
 ```
 
-[CodeReviewer.java · L51-52](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L51-L52)
+[CodeReviewer.java · L51-52](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L51-L52)
 
 | 成员 | 来源和作用 |
 | --- | --- |
@@ -344,7 +344,7 @@ record Evidence(String requirement, String type, List<String> removed, Map<Strin
 
 **隐私边界。** 规则遮盖只能降低常见泄露风险。双 Agent 会把筛选后的代码发送给选定的模型服务，请勿在需求或应用源码中写入真实凭据与生产数据。
 
-[CodeReviewer.java · L74-103](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L74-L103) · [CodeReviewerTest.java · L47-71](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/CodeReviewerTest.java#L47-L71)
+[CodeReviewer.java · L74-103](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L74-L103) · [CodeReviewerTest.java · L47-71](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/CodeReviewerTest.java#L47-L71)
 
 <a id="verdict"></a>
 
@@ -375,7 +375,7 @@ for (var issue : issues) items.add(clean(issue.textValue(), 200));
 return new Verdict(pass, String.join(" · ", items), files, omitted, truncated, tokens);
 ```
 
-[CodeReviewer.java · L122-129](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L122-L129)
+[CodeReviewer.java · L122-129](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L122-L129)
 
 | 返回情况 | 编排器的处理 |
 | --- | --- |
@@ -389,7 +389,7 @@ return new Verdict(pass, String.join(" · ", items), files, omitted, truncated, 
 
 如果模型不支持稳定的 JSON 输出，应先检查模型能力和服务配置。绕过检查会破坏双 Agent 模式对保存条件的承诺。
 
-[CodeReviewer.java · L116-133](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L116-L133) · [CodeReviewerTest.java · L25-42](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/CodeReviewerTest.java#L25-L42)
+[CodeReviewer.java · L116-133](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/CodeReviewer.java#L116-L133) · [CodeReviewerTest.java · L25-42](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/CodeReviewerTest.java#L25-L42)
 
 <a id="budget"></a>
 
@@ -427,13 +427,13 @@ Flux<Event> repair(int round, String reply, String reason) {
 }
 ```
 
-[VersionGeneration.java · L230-236](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L230-L236)
+[VersionGeneration.java · L230-236](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L230-L236)
 
 每轮继续用最初的用户需求。文本模式会提供上轮候选的前 48,000 个字符，要求重新输出完整页面或文件组。Vue 模式直接读取当前工作区，并在副本上继续编辑。诊断被标记为不可信参考材料，不能更改模型角色和工具权限。
 
 修复上限控制模型成本，也控制错误扩散。若连续三次仍然缺少交互，用户能拿到最后的原因并调整需求。此时原工作版本仍可用。
 
-[VersionGeneration.java · L262-272](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L262-L272) · [GenerationMode.java · L8-19](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationMode.java#L8-L19)
+[VersionGeneration.java · L262-272](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L262-L272) · [GenerationMode.java · L8-19](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationMode.java#L8-L19)
 
 <a id="storage"></a>
 
@@ -475,7 +475,7 @@ try {
 }
 ```
 
-[SnapshotStore.java · L186-193](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L186-L193)
+[SnapshotStore.java · L186-193](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L186-L193)
 
 ### 同一份代码可以有两份运行报告
 
@@ -483,7 +483,7 @@ try {
 
 报告和快照放在同一私有版本根目录的不同子目录。预览、部署、源码下载均不会附带报告。
 
-[SnapshotStore.java · L149-177](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L149-L177) · [SnapshotStore.java · L242-269](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L242-L269) · [VersionIntegrationTest.java · L798-815](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L798-L815)
+[SnapshotStore.java · L149-177](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L149-L177) · [SnapshotStore.java · L242-269](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/SnapshotStore.java#L242-L269) · [VersionIntegrationTest.java · L798-815](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L798-L815)
 
 <a id="commit"></a>
 
@@ -499,7 +499,7 @@ private void check(Ticket t) {
 }
 ```
 
-[VersionLedger.java · L267-271](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L267-L271)
+[VersionLedger.java · L267-271](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L267-L271)
 
 ### 在锁内完成关联
 
@@ -518,7 +518,7 @@ success(t, id);
 return revision(app.id, id);
 ```
 
-[VersionLedger.java · L302-307](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L302-L307)
+[VersionLedger.java · L302-307](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L302-L307)
 
 ### 磁盘和 MySQL 怎样配合
 
@@ -526,7 +526,7 @@ return revision(app.id, id);
 
 有两个明确的唯一性约束。`(appId, versionNo)` 防止同一应用重复编号，`operationId` 全局唯一，防止一个操作产生两条版本记录。内部重试没有调用第二次预留。
 
-[VersionLedger.java · L281-310](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L281-L310) · [create_table.sql · L106-108](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/sql/create_table.sql#L106-L108)
+[VersionLedger.java · L281-310](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L281-L310) · [create_table.sql · L106-108](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/sql/create_table.sql#L106-L108)
 
 <a id="lineage"></a>
 
@@ -563,7 +563,7 @@ store.read(request.appId, target.snapshotKey(), true);
 return ledger.commit(t, "从 V" + target.versionNo() + " 恢复", target.snapshotKey(), null, false);
 ```
 
-[VersionService.java · L169-171](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L169-L171)
+[VersionService.java · L169-171](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L169-L171)
 
 恢复只验证目标快照并新建记录，不触发模型或 Vue 构建。V6 也没有一份新的双 Agent 报告。打开运行报告会提示恢复来源，原审查意见仍归属于 V2。
 
@@ -575,7 +575,7 @@ return ledger.commit(t, "从 V" + target.versionNo() + " 恢复", target.snapsho
 
 V7 的报告统计与 V6 相比发生了哪些源码变更。若希望查看它相对于线上 V4 的效果，切换到页面对比或代码差异，再把基准改为 V4。
 
-[VersionService.java · L161-173](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L161-L173) · [VersionLedger.java · L350-354](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L350-L354) · [VersionService.java · L182-196](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L182-L196)
+[VersionService.java · L161-173](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L161-L173) · [VersionLedger.java · L350-354](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L350-L354) · [VersionService.java · L182-196](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L182-L196)
 
 <a id="concurrency"></a>
 
@@ -600,7 +600,7 @@ String scope = mode == GenerationMode.FAST ? kind : kind + "/" + mode;
 String hash = SnapshotStore.hash((scope + ":" + expected + ":" + target + ":" + input).getBytes(UTF_8));
 ```
 
-[VersionLedger.java · L153-154](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L153-L154)
+[VersionLedger.java · L153-154](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L153-L154)
 
 同一个编号再次到达时，即使应用当前已经更新，也先检查原操作。
 
@@ -611,7 +611,7 @@ String hash = SnapshotStore.hash((scope + ":" + expected + ":" + target + ":" + 
 
 `requestId` 支持 8 至 72 位英文字母、数字、下划线和连字符。建议客户端创建并保存 UUID。由服务器临时分配编号的旧请求，断线后很难主动找回最初的操作。
 
-[VersionLedger.java · L150-174](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L150-L174) · [VersionGeneration.java · L70](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L70) · [VersionIntegrationTest.java · L218-242](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L218-L242)
+[VersionLedger.java · L150-174](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L150-L174) · [VersionGeneration.java · L70](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L70) · [VersionIntegrationTest.java · L218-242](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L218-L242)
 
 <a id="cancel"></a>
 
@@ -630,7 +630,7 @@ finishFailure(new Ticket(current, operation, null, false), null);
 return operation(appId, requestId);
 ```
 
-[VersionLedger.java · L258-263](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L258-L263)
+[VersionLedger.java · L258-263](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L258-L263)
 
 停止和保存都要锁定同一个应用。如果停止先完成，操作变成 `CANCELLED`，活动指针清空，后到的模型结果无法通过提交检查。若保存已成功，停止请求会带回 `SUCCEEDED` 和结果版本，工作台按成功刷新。重复点击不会撤销已保存的版本。
 
@@ -649,7 +649,7 @@ return operation(appId, requestId);
 
 **排查提示。** 断开浏览器并不等同于后端已经确认取消。要停止任务，请使用停止按钮。刷新后若发现仍有活动生成任务，可以在同一账号的其他标签页发起停止。
 
-[VersionService.java · L33-37](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L33-L37) · [VersionService.java · L79-86](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L79-L86) · [VersionGeneration.java · L74-93](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L74-L93) · [VersionIntegrationTest.java · L889-909](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L889-L909)
+[VersionService.java · L33-37](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L33-L37) · [VersionService.java · L79-86](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionService.java#L79-L86) · [VersionGeneration.java · L74-93](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionGeneration.java#L74-L93) · [VersionIntegrationTest.java · L889-909](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L889-L909)
 
 <a id="events"></a>
 
@@ -687,11 +687,11 @@ if (report.attempt > round) {
 }
 ```
 
-[useGenerationStream.ts · L86-90](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/composables/useGenerationStream.ts#L86-L90)
+[useGenerationStream.ts · L86-90](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/composables/useGenerationStream.ts#L86-L90)
 
 迟到的旧轮次进度会被忽略。进入新轮次时清空上一轮文字，保留时间线的退回原因。接收方不会把两个完整 HTML 文档拼成一个答案。无效消息、网络中断和缺失回执都会引导工作台核对结果，避免盲目重发生成请求。
 
-[AppController.java · L81-109](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L81-L109) · [useGenerationStream.ts · L127-129](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/composables/useGenerationStream.ts#L127-L129) · [AppChatPage.vue · L935-948](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L935-L948)
+[AppController.java · L81-109](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L81-L109) · [useGenerationStream.ts · L127-129](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/composables/useGenerationStream.ts#L127-L129) · [AppChatPage.vue · L935-948](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L935-L948)
 
 <a id="frontend"></a>
 
@@ -713,7 +713,7 @@ if (report.attempt > round) {
 - **终止或失败。** 停止请求发出时禁用重复点击，进入封存阶段后收起停止入口。出错后保留原因和原预览。输入框为空时恢复本次草稿，最多 1,000 个字符。
 - **保存成功。** `VersionReply` 把版本入口、运行报告和代码展开分开。点击报告直接定位对应的版本，避免误读当前工作版本的审查记录。
 
-[GenerationActivity.vue · L23-39](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/GenerationActivity.vue#L23-L39) · [VersionReply.vue · L42-65](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReply.vue#L42-L65) · [AppChatPage.vue · L895-900](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L895-L900)
+[GenerationActivity.vue · L23-39](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/GenerationActivity.vue#L23-L39) · [VersionReply.vue · L42-65](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReply.vue#L42-L65) · [AppChatPage.vue · L895-900](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L895-L900)
 
 <a id="report"></a>
 
@@ -738,7 +738,7 @@ if (report.attempt > round) {
 
 旧记录、导入的基线、恢复产生的版本都有单独的空状态说明。加载失败时可点「重新加载」。快速切换版本时组件会让旧请求失效，避免把 V1 的报告显示在 V2 名下。失败的生成没有新版本，可以从对话中的失败提示查原因。
 
-[VersionWorkspace.vue · L254-261](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionWorkspace.vue#L254-L261) · [VersionReport.vue · L33-64](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReport.vue#L33-L64) · [VersionReport.vue · L155-186](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReport.vue#L155-L186)
+[VersionWorkspace.vue · L254-261](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionWorkspace.vue#L254-L261) · [VersionReport.vue · L33-64](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReport.vue#L33-L64) · [VersionReport.vue · L155-186](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/components/version/VersionReport.vue#L155-L186)
 
 <a id="usage"></a>
 
@@ -764,7 +764,7 @@ for (var file : after.entrySet()) {
 changes = new Changes(added, modified, before.size() + added - after.size());
 ```
 
-[GenerationTrace.java · L54-60](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationTrace.java#L54-L60)
+[GenerationTrace.java · L54-60](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationTrace.java#L54-L60)
 
 例如，原有 5 个文件，新增 2 个、修改 1 个，最后有 6 个文件。删除数为 `5 + 2 − 6 = 1`，共变更 4 个。文件改名通常算一次新增和一次删除。被退回的候选、依赖目录、编译产物不会额外计入。
 
@@ -778,7 +778,7 @@ public synchronized Usage finishRound() {
 }
 ```
 
-[DevelopmentStream.java · L66-70](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/DevelopmentStream.java#L66-L70)
+[DevelopmentStream.java · L66-70](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/ai/DevelopmentStream.java#L66-L70)
 
 开发端每次调用流式模型时计数，工具调用产生的续写也算。只有本轮每次响应都提供有效总量，才显示本轮 Token 数。审查端按每次成功解析的审查响应单独记录。
 
@@ -790,7 +790,7 @@ public synchronized Usage finishRound() {
 
 服务商内部重试以及取消后仍在计费的部分以账单为准。
 
-[DevelopmentStreamTest.java · L27-42](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/ai/DevelopmentStreamTest.java#L27-L42) · [GenerationTrace.java · L63-69](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationTrace.java#L63-L69)
+[DevelopmentStreamTest.java · L27-42](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/ai/DevelopmentStreamTest.java#L27-L42) · [GenerationTrace.java · L63-69](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/GenerationTrace.java#L63-L69)
 
 <a id="api"></a>
 
@@ -818,7 +818,7 @@ public synchronized Usage finishRound() {
 },
 ```
 
-[AppChatPage.vue · L903-909](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L903-L909)
+[AppChatPage.vue · L903-909](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-frontend/src/pages/app/AppChatPage.vue#L903-L909)
 
 `appId` 与 `message` 必填。后端接受 1 至 4,000 个字符的非空需求。模式省略或为空时使用 `FAST`，可选 `SMART` 或 `TEAM`，其他非空值报参数错误。建议每次都带上请求号和预期版本。
 
@@ -836,7 +836,7 @@ public synchronized Usage finishRound() {
 
 当前生成接口沿用 GET。不要在需求中写密钥或个人敏感信息，部署时关闭代理和访问日志中的查询串记录。
 
-[AppVersionController.java · L64-74](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppVersionController.java#L64-L74) · [AppController.java · L67-78](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L67-L78) · [ErrorCode.java · L15-20](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/exception/ErrorCode.java#L15-L20)
+[AppVersionController.java · L64-74](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppVersionController.java#L64-L74) · [AppController.java · L67-78](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/controller/AppController.java#L67-L78) · [ErrorCode.java · L15-20](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/exception/ErrorCode.java#L15-L20)
 
 <a id="setup"></a>
 
@@ -911,13 +911,13 @@ mvn "-Dtest=$tests" package
 
 只跑单元测试时，可在后端目录使用 `mvn "-Dtest=DevelopmentStreamTest,CodeReviewerTest,VueProjectBuilderTest" test`。它不能代替包含数据库和浏览器的整轮验收。
 
-[VersionIntegrationTest.java · L60-75](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L60-L75) · [VersionIntegrationTest.java · L112-119](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L112-L119)
+[VersionIntegrationTest.java · L60-75](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L60-L75) · [VersionIntegrationTest.java · L112-119](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L112-L119)
 
 <a id="proof"></a>
 
 ## 24　哪些结论已有自动化证据
 
-功能提交 [`277b1d5`](https://github.com/jcp05204-sudo/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) 通过前端类型检查、Vite 生产构建和本次改动文件的 ESLint 检查。后端选定 15 个测试类进行打包验证，两轮各运行 63 项，失败、错误和跳过均为 0。以下按最后一轮统计。
+功能提交 [`277b1d5`](https://github.com/AsyncEchoX/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) 通过前端类型检查、Vite 生产构建和本次改动文件的 ESLint 检查。后端选定 15 个测试类进行打包验证，两轮各运行 63 项，失败、错误和跳过均为 0。以下按最后一轮统计。
 
 | 检查组 | 用例数 | 覆盖内容 |
 | --- | ---: | --- |
@@ -930,15 +930,15 @@ mvn "-Dtest=$tests" package
 
 **模型请求是否真的发出。** 一个本地 HTTP 服务按顺序返回初稿、退回、修复稿、通过。测试使用兼容客户端发出四次请求，检查审查端两次收到的候选内容不同，修复端收到了旧稿和反馈，最终有效对话只有原需求和修复稿。
 
-[VersionIntegrationTest.java · L632-693](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L632-L693)
+[VersionIntegrationTest.java · L632-693](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L632-L693)
 
 **中间结果会不会进入历史。** 另一个用例依次触发入口截断、审查退回、最终通过。三次开发、两次审查只产生一次保存回执。重放请求仍返回原版本，切换模式复用原请求号被拒绝。原线上版本保持不变。
 
-[VersionIntegrationTest.java · L699-748](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L699-L748) · [VersionIntegrationTest.java · L815-831](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L815-L831)
+[VersionIntegrationTest.java · L699-748](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L699-L748) · [VersionIntegrationTest.java · L815-831](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L815-L831)
 
 **用户是否能操作。** 真实 Chrome 点击筛选和恢复，验证可见条目从 4 变 1 再回到 4。还检查了报告切换、代码差异、停止、刷新和跨标签页操作。不同用例覆盖 320、390、768、1024、1100、1280 和 1440 像素宽度。
 
-[VersionBrowser.java · L127-224](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionBrowser.java#L127-L224) · [VersionIntegrationTest.java · L834-851](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L834-L851)
+[VersionBrowser.java · L127-224](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionBrowser.java#L127-L224) · [VersionIntegrationTest.java · L834-851](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L834-L851)
 
 **证据的边界。** 测试验证了编排、调用协议和页面行为。模型响应可控，未调用真实付费模型，外部截图上传也使用替身。这些结果无法预测模型在开放需求上的审查准确率或实际账单。
 
@@ -974,7 +974,7 @@ WHERE o.appId = ? AND o.requestId = ?;
 
 工作版和线上版可以对应不同主键。若线上看起来仍是旧样式，先比较两个指针，再确认是否已明确部署。不要通过直接改表或替换历史快照来修复显示问题。
 
-[create_table.sql · L72-109](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/sql/create_table.sql#L72-L109) · [VersionLedger.java · L108-116](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L108-L116)
+[create_table.sql · L72-109](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/sql/create_table.sql#L72-L109) · [VersionLedger.java · L108-116](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/main/java/com/codegenesis/platform/version/VersionLedger.java#L108-L116)
 
 <a id="demo"></a>
 
@@ -1000,7 +1000,7 @@ WHERE o.appId = ? AND o.requestId = ?;
 
 **可以这样总结。** 开发 Agent 写出可运行的候选，审查 Agent 帮助找遗漏。平台负责限制尝试次数和控制保存，用户仍然决定要不要发布。
 
-[VersionIntegrationTest.java · L401-442](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L401-L442) · [VersionIntegrationTest.java · L448-507](https://github.com/jcp05204-sudo/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L448-L507)
+[VersionIntegrationTest.java · L401-442](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L401-L442) · [VersionIntegrationTest.java · L448-507](https://github.com/AsyncEchoX/CodeGenesis/blob/277b1d53ef9bee18ea1e25b0973add29ba2f499c/CodeGenesis-backend/src/test/java/com/codegenesis/platform/version/VersionIntegrationTest.java#L448-L507)
 
 <a id="scope"></a>
 
@@ -1026,4 +1026,4 @@ WHERE o.appId = ? AND o.requestId = ?;
 - 审查读取有限的源码证据。浏览器回归属于项目测试，生产生成过程没有为每个候选自动启动浏览器。
 - 本文对应独立前端和单体后端。微服务示例及独立工作流未接入这套版本记录和协作流程。
 
-[返回阅读指南](#guide) · [查看功能提交](https://github.com/jcp05204-sudo/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) · [历史版本文档](versions.md) · [个人模型文档](model-settings.md)
+[返回阅读指南](#guide) · [查看功能提交](https://github.com/AsyncEchoX/CodeGenesis/commit/277b1d53ef9bee18ea1e25b0973add29ba2f499c) · [历史版本文档](versions.md) · [个人模型文档](model-settings.md)
