@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -25,11 +27,13 @@ public class VersionService {
     private final VersionLedger ledger;
     private final ReleaseStore releases;
     private final SnapshotStore store;
-    private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    private final Map<Long, Sinks.Empty<Void>> running = new ConcurrentHashMap<>();
 
     @Scheduled(fixedDelay = 30_000)
     public void heartbeat() {
-        for (long id : running) ledger.renew(id);
+        running.forEach((id, signal) -> {
+            if (!ledger.renew(id) && ledger.cancelled(id)) signal.tryEmitError(new BusinessException(GENERATION_CANCELLED));
+        });
     }
 
     @Scheduled(initialDelay = 60_000, fixedDelay = 60_000)
@@ -58,9 +62,27 @@ public class VersionService {
     }
 
     Ticket begin(long appId, long actor, String kind, Long expected, Long target, String requestId, String input) {
-        Ticket t = ledger.reserve(appId, actor, kind, expected, target, requestId, input);
-        if (!t.replay()) running.add(t.op().id());
+        return begin(appId, actor, kind, expected, target, requestId, input, GenerationMode.FAST);
+    }
+
+    Ticket begin(long appId, long actor, String kind, Long expected, Long target, String requestId, String input,
+                 GenerationMode mode) {
+        Ticket t = ledger.reserve(appId, actor, kind, expected, target, requestId, input, mode);
+        if (!t.replay()) running.put(t.op().id(), Sinks.empty());
         return t;
+    }
+
+    Mono<Void> interruption(Ticket t) {
+        return running.get(t.op().id()).asMono();
+    }
+
+    public Operation cancel(long appId, long actor, String requestId) {
+        var operation = ledger.cancelGeneration(appId, actor, requestId);
+        var signal = running.get(operation.id());
+        if ("CANCELLED".equals(operation.state()) && signal != null) {
+            signal.tryEmitError(new BusinessException(GENERATION_CANCELLED));
+        }
+        return operation;
     }
 
     void release(Ticket t) {
@@ -101,6 +123,13 @@ public class VersionService {
 
     private boolean legacy(AppState app) {
         return app.head() == null && Files.exists(store.legacy(app.type(), app.id()), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public GenerationReport report(long appId, long actor, long versionId) {
+        ledger.owner(appId, actor);
+        var revision = ledger.revision(appId, versionId);
+        return "GENERATE".equals(revision.kind()) ? store.readReport(appId, revision.operationId()) : null;
     }
 
     public SnapshotStore.Snapshot snapshot(long appId, long revisionId, boolean verify) {

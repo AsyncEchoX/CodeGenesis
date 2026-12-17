@@ -3,7 +3,7 @@ package com.codegenesis.platform.controller;
 import com.codegenesis.platform.version.VersionService;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.json.JSONUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.codegenesis.platform.annotation.AuthCheck;
@@ -51,6 +51,9 @@ public class AppController {
     private AppService appService;
 
     @Resource
+    private ObjectMapper objectMapper;
+
+    @Resource
     private VersionService versionService;
 
     @Resource
@@ -65,6 +68,7 @@ public class AppController {
                                                        @RequestParam String message,
                                                        @RequestParam(required = false) Long expectedCurrentVersionId,
                                                        @RequestParam(required = false) String requestId,
+                                                       @RequestParam(required = false) String mode,
                                                        HttpServletRequest request) {
         // 参数校验
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 id 错误");
@@ -72,9 +76,9 @@ public class AppController {
         // 获取当前登录用户
         User loginUser = userService.getLoginUser(request);
         // 调用服务生成代码（SSE 流式返回）
-        return appService.chatToGenCode(appId, message, loginUser, expectedCurrentVersionId, requestId)
+        return appService.chatToGenCode(appId, message, loginUser, expectedCurrentVersionId, requestId, mode)
                 .map(chunk -> {
-                    var event = ServerSentEvent.<String>builder().data(JSONUtil.toJsonStr(chunk.data()));
+                    var event = ServerSentEvent.<String>builder().data(objectMapper.valueToTree(chunk.data()).toString());
                     if (chunk.name() != null) event.event(chunk.name());
                     return event.build();
                 })
@@ -100,7 +104,7 @@ public class AppController {
                     return Flux.just(
                             ServerSentEvent.<String>builder()
                                     .event("business-error")
-                                    .data(JSONUtil.toJsonStr(errorData))
+                                    .data(objectMapper.valueToTree(errorData).toString())
                                     .build(),
                             ServerSentEvent.<String>builder()
                                     .event("done")

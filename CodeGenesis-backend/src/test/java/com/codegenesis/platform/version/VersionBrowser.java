@@ -47,7 +47,7 @@ final class VersionBrowser {
 
     private void width(int w, int h) {
         chrome.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
-                "width",w, "height",h, "deviceScaleFactor",1,"mobile",w<640));
+                "width",w, "height",h, "deviceScaleFactor", w < 640 ? 2 : 1.5, "mobile",w<640));
     }
 
     private void capture(String name) throws Exception {
@@ -85,15 +85,177 @@ final class VersionBrowser {
         }
     }
 
+    private void assertFits() {
+        assertEquals(Boolean.FALSE, chrome.executeScript("""
+                const visible = x => x.clientWidth && x.getBoundingClientRect().width;
+                return document.documentElement.scrollWidth > window.innerWidth + 1 ||
+                    [...document.querySelectorAll('.composer-footer,.mode-options,.input-actions,.header-bar,.report,.report-grid,.metrics,.tabs,.versions footer,.step-line,.activity')]
+                    .some(x => visible(x) && x.scrollWidth > x.clientWidth + 2);
+                """));
+    }
+
+    private void openWorkspace(String apiRoot, List<HttpCookie> cookies) throws Exception {
+        Files.createDirectories(output);
+        chrome.get(apiRoot + "/health/");
+        for (var cookie : cookies) {
+            chrome.manage().addCookie(new Cookie.Builder(cookie.getName(), cookie.getValue()).path("/api").build());
+        }
+        chrome.get(apiRoot + "/");
+    }
+
+    void verifyStop(String apiRoot, List<HttpCookie> cookies) throws Exception {
+        try {
+            width(390, 844);
+            openWorkspace(apiRoot, cookies);
+            click("#mine .app-info");
+            visible(".stop-active");
+            assertFits();
+            click(".stop-active");
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".stop-active")));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(
+                    By.cssSelector(".message-item:last-child"), "未创建版本"));
+            visible(".chat-textarea").sendKeys("继续修改");
+            wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".send-message")));
+        } catch (Exception | AssertionError e) {
+            capture("other-tab-failed");
+            throw e;
+        } finally {
+            chrome.quit();
+        }
+    }
+
+    void verifyAgents(String apiRoot, List<HttpCookie> cookies, Runnable finishRepair) throws Exception {
+        try {
+            width(1440, 940);
+            openWorkspace(apiRoot, cookies);
+            visible(".prompt-input").sendKeys("每日习惯追踪与每周进度表，展示今日清单和完成率。");
+            assertTrue(visible(".mode-trigger").getText().contains("快速生成"));
+            for (int w : new int[]{320,390,768,1024,1440}) {
+                width(w, 940);
+                assertFits();
+            }
+            click(".mode-trigger");
+            visible(".mode-options [data-mode='TEAM']");
+            click(".mode-options [data-mode='SMART']");
+            assertTrue(visible(".mode-trigger").getText().contains("智能修复"));
+            click(".mode-trigger");
+            click(".mode-options [data-mode='TEAM']");
+            assertTrue(visible(".mode-trigger").getText().contains("双 Agent"));
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".mode-options")));
+            new Actions(chrome).moveToElement(visible(".hero-container h1")).perform();
+            capture("agent-home");
+            width(390, 844);
+            assertFits();
+            capture("agent-home-mobile");
+            width(1440, 940);
+            click(".create-btn");
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(
+                    By.cssSelector(".message-item:last-child .version-link"), "V1"));
+            verifyFrame(".preview-iframe", "今天，也在稳步前进。");
+            assertTrue(visible(".mode-trigger").getText().contains("双 Agent"));
+            visible(".chat-textarea").sendKeys("给今日清单加一个「仅看待办」开关，再次点击可以显示全部。");
+            click(".mode-trigger");
+            visible(".mode-options [aria-checked='true']");
+            wait.until(x -> (Boolean) chrome.executeScript("""
+                    const el = document.querySelector('.ant-popover:not(.ant-popover-hidden)');
+                    return el && el.getAnimations().every(a => a.playState !== 'running');
+                    """));
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".ant-message-notice")));
+            capture("agent-modes");
+            click(".mode-options [data-mode='TEAM']");
+            click(".send-message");
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".activity .feedback"), "筛选按钮"));
+            assertTrue(visible(".activity").getText().contains("第 2 轮"));
+            assertFalse(visible(".mode-trigger").isEnabled());
+            assertFalse(visible("button[aria-label='历史版本']").isEnabled());
+            assertTrue(visible("button[aria-label='历史版本']").getText().contains("V1"));
+            assertTrue(visible(".preview-baseline").getText().contains("V1"));
+            verifyFrame(".preview-iframe", "今天，也在稳步前进。");
+            capture("agent-repair");
+            finishRepair.run();
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(
+                    By.cssSelector(".message-item:last-child .version-link"), "V2"));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".message-item:last-child .receipt"), "修复 1 次"));
+            verifyFrame(".preview-iframe", "今天，也在稳步前进。");
+            wait.until(ExpectedConditions.frameToBeAvailableAndSwitchToIt(By.cssSelector(".preview-iframe")));
+            try {
+                click("#filter");
+                assertEquals(1, chrome.findElements(By.cssSelector("li")).stream().filter(WebElement::isDisplayed).count());
+                click("#filter");
+                assertEquals(4, chrome.findElements(By.cssSelector("li")).stream().filter(WebElement::isDisplayed).count());
+            } finally {
+                chrome.switchTo().defaultContent();
+            }
+            capture("agent-workspace");
+            width(390, 844);
+            visible(".messages-container");
+            chrome.executeScript("const box=document.querySelector('.messages-container'); box.scrollTop=box.scrollHeight;");
+            assertFits();
+            capture("agent-workspace-mobile");
+            width(1440, 940);
+            click(".message-item:last-child .report-link");
+            visible(".report .reviews article:nth-of-type(2)");
+            assertEquals(1, chrome.findElements(By.cssSelector(".process .rejected")).size());
+            assertEquals(8, chrome.findElements(By.cssSelector(".process li")).size());
+            assertTrue(visible(".report h2").getText().contains("V2"));
+            assertTrue(visible(".report .reviews").getText().contains("筛选与还原路径完整"));
+            width(1440, 1000);
+            assertFits();
+            capture("agent-report");
+            for (int w : new int[]{1100,1024,768,390,320}) {
+                width(w, 844);
+                visible(".report .reviews");
+                assertFits();
+                if (w == 390) capture("agent-report-mobile");
+            }
+            width(1440, 940);
+            click(".report .changes button");
+            visible(".source .line.ADD");
+            click(".report-tab");
+            click(".timeline button:nth-child(2)");
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".report h2"), "V1"));
+            assertEquals(1, chrome.findElements(By.cssSelector(".report .reviews article")).size());
+            click(".timeline button:first-child");
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".report h2"), "V2"));
+            click(".versions footer button");
+            width(390, 844);
+            visible(".chat-textarea");
+            click(".mode-trigger");
+            visible(".mode-options [data-mode='TEAM']");
+            assertFits();
+            click(".mode-options [data-mode='TEAM']");
+            visible(".chat-textarea").sendKeys("保留失败后的草稿");
+            click(".send-message");
+            visible(".activity.stopped");
+            assertEquals("保留失败后的草稿", visible(".chat-textarea").getDomProperty("value"));
+            assertFalse(visible(".messages-container").getText().contains("不可提交的输出"));
+            assertFits();
+            wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".chat-textarea")))
+                    .sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.BACK_SPACE, "这一轮停止后保留输入");
+            click(".send-message");
+            click(".stop-generation");
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(
+                    By.cssSelector(".message-item:last-child .activity.stopped"), "已停止生成"));
+            assertEquals("这一轮停止后保留输入", visible(".chat-textarea").getDomProperty("value"));
+            assertFits();
+            chrome.navigate().refresh();
+            assertTrue(visible(".mode-trigger").getText().contains("双 Agent"));
+            width(1440, 940);
+            click("button[aria-label='历史版本']");
+            wait.until(ExpectedConditions.numberOfElementsToBe(By.cssSelector(".timeline button"), 2));
+        } catch (Exception | AssertionError e) {
+            capture("agent-failed");
+            throw e;
+        } finally {
+            finishRepair.run();
+            chrome.quit();
+        }
+    }
+
     void verify(String apiRoot, List<HttpCookie> cookies, Runnable otherEditor, Path historicalFile) throws Exception {
         try {
-            Files.createDirectories(output);
             width(1440,920);
-            chrome.get(apiRoot + "/health/");
-            for (var cookie : cookies) {
-                chrome.manage().addCookie(new Cookie.Builder(cookie.getName(), cookie.getValue()).path("/api").build());
-            }
-            chrome.get(apiRoot + "/");
+            openWorkspace(apiRoot, cookies);
             click("#mine .app-info");
             verifyFrame(".preview-iframe", "今天，也在稳步前进。");
             wait.until(ExpectedConditions.textToBePresentInElementLocated(
@@ -118,7 +280,7 @@ final class VersionBrowser {
             verifyFrame(".from iframe","今天，也在稳步前进。");
             verifyFrame(".to iframe","今天的习惯");
             capture("versions");
-            click(".versions header .tabs button:last-child");
+            click(".versions header .tabs button[aria-label='代码差异']");
             visible(".source .line.DELETE");
             capture("version-diff");
             click(".versions header .tabs button:nth-child(2)");
@@ -151,7 +313,7 @@ final class VersionBrowser {
             click(".workspace-switch button:first-child");
             assertEquals("保留此输入草稿",visible(".chat-textarea").getDomProperty("value"));
             width(1280,820);
-            click(".input-actions button");
+            click(".input-actions .send-message");
             wait.until(ExpectedConditions.textToBePresentInElementLocated(
                     By.cssSelector("button[aria-label='历史版本']"), "V8"));
             verifyFrame(".preview-iframe", "继续编辑成功");

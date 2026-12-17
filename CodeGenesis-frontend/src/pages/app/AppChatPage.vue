@@ -69,6 +69,7 @@
       :app-id="appId"
       :history="versions"
       :focus-version="focusVersion"
+      :start-with-report="startWithReport"
       :applied-version-id="appliedVersionId"
       :busy="versionBusy || deploying || isGenerating"
       :loading="versionsLoading"
@@ -152,7 +153,17 @@
             type="info"
             show-icon
             message="应用正在处理中，完成后将自动刷新。"
-          />
+          >
+            <template v-if="versions.active.kind === 'GENERATE'" #action>
+              <a-button
+                class="stop-active"
+                size="small"
+                :loading="stoppingActive"
+                @click="stopActive"
+                >停止生成</a-button
+              >
+            </template>
+          </a-alert>
           <!-- 加载更多历史 -->
           <div v-if="hasMoreHistory" class="load-more-container">
             <a-button
@@ -197,11 +208,23 @@
                   v-if="isOwner && msg.versionNo"
                   :content="msg.content"
                   :version-no="msg.versionNo"
+                  :report="msg.report"
                   :disabled="isGenerating || deploying"
                   @open="openVersions"
                 />
+                <template v-else-if="isOwner && msg.report">
+                  <GenerationActivity :report="msg.report" :failure="msg.failure" />
+                  <details
+                    v-if="msg.content && !msg.failure"
+                    class="candidate-output"
+                    @toggle="msg.expanded = ($event.target as HTMLDetailsElement).open"
+                  >
+                    <summary>查看本轮输出</summary>
+                    <MarkdownRenderer v-if="msg.expanded" :content="msg.content" />
+                  </details>
+                </template>
                 <MarkdownRenderer v-else-if="msg.content" :content="msg.content" />
-                <div v-if="msg.loading" class="loading-indicator">
+                <div v-if="msg.loading && !msg.report" class="loading-indicator">
                   <a-spin size="small" />
                   <span>AI 正在思考并生成代码...</span>
                 </div>
@@ -283,11 +306,27 @@
               class="chat-textarea"
             />
             <div class="input-actions">
-              <span class="input-hint">{{
+              <GenerationModePicker
+                v-if="isOwner"
+                v-model="generationMode"
+                :disabled="isGenerating || versionBusy || deploying"
+              />
+              <span class="input-hint" :class="{ 'keyboard-hint': isOwner }">{{
                 isOwner ? 'Enter 发送，Shift + Enter 换行' : '仅应用作者可对话'
               }}</span>
               <a-button
+                v-if="canStop"
+                class="stop-generation"
+                :loading="stopping"
+                @click="stopGeneration"
+              >
+                <template #icon><PauseCircleOutlined /></template>
+                停止生成
+              </a-button>
+              <a-button
+                v-else
                 type="primary"
+                class="send-message"
                 @click="sendMessage"
                 :loading="isGenerating"
                 :disabled="!canWrite || !userInput.trim()"
@@ -308,11 +347,14 @@
           <div class="preview-title-group">
             <DesktopOutlined />
             <h3>实时预览</h3>
+            <span v-if="isGenerating && previewUrl && head" class="preview-baseline"
+              >当前 V{{ head.versionNo }} · 通过后更新</span
+            >
             <span v-if="isEditMode" class="edit-mode-badge">编辑模式已开启</span>
           </div>
           <div class="preview-actions">
             <a-button
-              v-if="isOwner && previewUrl && previewReady"
+              v-if="isOwner && previewUrl && previewReady && !isGenerating"
               size="small"
               :type="isEditMode ? 'primary' : 'default'"
               @click="toggleEditMode"
@@ -344,9 +386,9 @@
         </div>
 
         <div class="preview-content">
-          <div v-if="isGenerating" class="preview-loading">
+          <div v-if="isGenerating && !previewUrl" class="preview-loading">
             <a-spin size="large" />
-            <p>正在生成网站并构建预览...</p>
+            <p>正在生成首个版本，通过检查后将在这里显示。</p>
           </div>
           <div v-else-if="previewUnavailable" class="preview-placeholder">
             <div class="placeholder-icon-box">
@@ -422,6 +464,7 @@ import {
   DesktopOutlined,
   CloudUploadOutlined,
   SendOutlined,
+  PauseCircleOutlined,
   ExportOutlined,
   InfoCircleOutlined,
   DownloadOutlined,
@@ -433,6 +476,16 @@ import {
 import { useVersionHistory } from '@/composables/useVersionHistory'
 import VersionWorkspace from '@/components/version/VersionWorkspace.vue'
 import VersionReply from '@/components/version/VersionReply.vue'
+import GenerationActivity from '@/components/version/GenerationActivity.vue'
+import GenerationModePicker from '@/components/version/GenerationModePicker.vue'
+import {
+  versionApi,
+  versionMessage,
+  type GenerationMode,
+  type GenerationReport,
+} from '@/api/appVersionController'
+import { selectedMode } from '@/utils/generation'
+import { useGenerationStream } from '@/composables/useGenerationStream'
 
 const route = useRoute()
 const router = useRouter()
@@ -450,6 +503,9 @@ interface Message {
   loading?: boolean
   createTime?: string
   versionNo?: number
+  report?: GenerationReport
+  failure?: string
+  expanded?: boolean
 }
 
 let localMsgSeq = 0
@@ -464,14 +520,15 @@ const isGenerating = ref(false)
 const messagesContainer = ref<HTMLElement>()
 const hasAutoSentInitialPrompt = ref(false)
 
-// SSE 连接与定时器生命周期管理
-let activeEventSource: EventSource | null = null
-
+const {
+  start: stream,
+  close: closeStream,
+  canStop,
+  stopping,
+  stop: stopGeneration,
+} = useGenerationStream()
 const cleanupStreamAndTimers = () => {
-  if (activeEventSource) {
-    activeEventSource.close()
-    activeEventSource = null
-  }
+  closeStream()
   isGenerating.value = false
 }
 
@@ -524,7 +581,7 @@ const {
   error: versionError,
   opened,
   undo,
-  open: openVersions,
+  open: openHistory,
   focusVersion,
   appliedVersionId,
   refresh: refreshVersions,
@@ -536,6 +593,43 @@ const {
   await refreshAppMetadata()
   await updatePreview(true)
 })
+const generationMode = ref<GenerationMode>('FAST')
+watch(
+  [ownerId, appId],
+  ([user, id]) => {
+    generationMode.value = selectedMode(user, id)
+  },
+  { immediate: true, flush: 'sync' },
+)
+watch(generationMode, (mode) => selectedMode(ownerId.value, appId.value, mode), { flush: 'sync' })
+
+const stoppingActive = ref(false)
+async function stopActive() {
+  const operation = versions.value?.active
+  const app = appId.value
+  if (!operation || operation.kind !== 'GENERATE' || stoppingActive.value) return
+  stoppingActive.value = true
+  try {
+    const result = await versionApi.cancel(app, operation.requestId)
+    if (app !== appId.value) return
+    if (result.state === 'CANCELLED') {
+      clearRequest()
+      message.info('已停止生成，工作版本未改变')
+    }
+    await refreshVersions(false, true)
+  } catch (error) {
+    if (app === appId.value) message.warning(versionMessage(error))
+  } finally {
+    stoppingActive.value = false
+  }
+}
+
+const startWithReport = ref(false)
+function openVersions(versionNo?: number, report = false) {
+  startWithReport.value = report
+  return openHistory(versionNo)
+}
+
 const canWrite = computed(
   () =>
     isOwner.value &&
@@ -649,6 +743,22 @@ const loadChatHistory = async (isLoadMore = false) => {
 }
 
 // 加载更多历史消息
+// After reloading a running operation the original stream is gone. Fetch the missing reply once.
+watch(
+  () => versions.value?.active,
+  (operation, before) => {
+    if (
+      !operation &&
+      before?.kind === 'GENERATE' &&
+      historyLoaded.value &&
+      isOwner.value &&
+      !isGenerating.value
+    ) {
+      void loadChatHistory()
+    }
+  },
+)
+
 const loadMoreHistory = async () => {
   await loadChatHistory(true)
 }
@@ -708,7 +818,7 @@ const fetchAppInfo = async () => {
         !hasAutoSentInitialPrompt.value
       ) {
         hasAutoSentInitialPrompt.value = true
-        await sendInitialMessage(appInfo.value.initPrompt)
+        await generateTurn(appInfo.value.initPrompt)
       }
     } else {
       message.error(res.data.message || '获取应用信息失败')
@@ -721,27 +831,14 @@ const fetchAppInfo = async () => {
   }
 }
 
-// 发送初始消息
-const sendInitialMessage = async (prompt: string) => {
-  messages.value.push({
-    id: nextLocalMsgId(),
-    type: 'user',
-    content: prompt,
-  })
-
-  const aiMessageIndex = messages.value.length
-  messages.value.push({
-    id: nextLocalMsgId(),
-    type: 'ai',
-    content: '',
-    loading: true,
-  })
-
-  await nextTick()
-  scrollToBottom()
-
+// 首轮创建、继续编辑与自动修复共享同一条流，仅追加一组对话。
+const generateTurn = async (prompt: string, draft = prompt) => {
   isGenerating.value = true
-  await generateCode(prompt, aiMessageIndex)
+  messages.value.push({ id: nextLocalMsgId(), type: 'user', content: prompt })
+  messages.value.push({ id: nextLocalMsgId(), type: 'ai', content: '', loading: true })
+  const answer = messages.value[messages.value.length - 1]
+  void nextTick(scrollToBottom)
+  await generateCode(prompt, answer, draft)
 }
 
 const handleSendKey = (event: KeyboardEvent) => {
@@ -756,7 +853,8 @@ const sendMessage = async () => {
     return
   }
 
-  let msgContent = userInput.value.trim()
+  const draft = userInput.value.trim()
+  let msgContent = draft
   if (selectedElementInfo.value) {
     let elementContext = `\n\n选中元素信息：`
     if (selectedElementInfo.value.pagePath) {
@@ -769,12 +867,6 @@ const sendMessage = async () => {
     msgContent += elementContext
   }
   userInput.value = ''
-  messages.value.push({
-    id: nextLocalMsgId(),
-    type: 'user',
-    content: msgContent,
-  })
-
   if (selectedElementInfo.value) {
     clearSelectedElement()
     if (isEditMode.value) {
@@ -783,193 +875,88 @@ const sendMessage = async () => {
     }
   }
 
-  const aiMessageIndex = messages.value.length
-  messages.value.push({
-    id: nextLocalMsgId(),
-    type: 'ai',
-    content: '',
-    loading: true,
-  })
-
-  await nextTick()
-  scrollToBottom()
-
-  isGenerating.value = true
-  await generateCode(msgContent, aiMessageIndex)
+  await generateTurn(msgContent, draft)
 }
 
-// 生成代码 - 使用 EventSource 处理流式响应
-const generateCode = async (userMessage: string, aiMessageIndex: number) => {
-  if (activeEventSource) {
-    activeEventSource.close()
-    activeEventSource = null
+const generateCode = async (prompt: string, answer: Message, draft: string) => {
+  const app = appId.value
+  const id = startRequest()
+  const here = () => appId.value === app && messages.value.includes(answer)
+  if (isEditMode.value) {
+    visualEditor.disableEditMode()
+    isEditMode.value = false
   }
-  let streamCompleted = false
-  const currentStreamAppId = appId.value
-
-  const closeCurrentStream = (es: EventSource | null) => {
-    streamCompleted = true
-    if (es) {
-      es.close()
-    }
-    if (activeEventSource === es) {
-      activeEventSource = null
-    }
+  function saved(versionNo: number) {
+    answer.versionNo = versionNo
+    answer.loading = false
+    if (!answer.content) answer.content = '本次生成已保存。'
+    clearRequest()
   }
-
+  function failed(reason: string) {
+    answer.loading = false
+    answer.failure = reason
+    answer.content = reason
+    if (!userInput.value) userInput.value = draft.slice(0, 1000)
+  }
   try {
-    const baseURL = (request.defaults.baseURL || API_BASE_URL).replace(/\/+$/, '')
-
-    const params = new URLSearchParams({
-      appId: currentStreamAppId || '',
-      message: userMessage,
-      requestId: startRequest(),
-      expectedCurrentVersionId: head.value?.id ?? '0',
-    })
-
-    const url = `${baseURL}/app/chat/gen/code?${params}`
-
-    const eventSource = new EventSource(url, {
-      withCredentials: true,
-    })
-    activeEventSource = eventSource
-
-    let fullContent = ''
-
-    eventSource.onmessage = function (event) {
-      if (streamCompleted || appId.value !== currentStreamAppId) return
-
-      try {
-        const parsed = JSON.parse(event.data)
-        const content = parsed.d
-
-        if (content !== undefined && content !== null) {
-          fullContent += content
-          if (messages.value[aiMessageIndex]) {
-            messages.value[aiMessageIndex].content = fullContent
-            messages.value[aiMessageIndex].loading = false
-          }
-          scrollToBottom()
-        }
-      } catch (error) {
-        console.error('解析消息失败:', error)
-        closeCurrentStream(eventSource)
-        handleError(error, aiMessageIndex)
-      }
-    }
-
-    let committed = false
-    eventSource.addEventListener('version-saved', (event: MessageEvent) => {
-      if (streamCompleted || appId.value !== currentStreamAppId) return
-      committed = true
-      try {
-        const saved = JSON.parse(event.data)
-        if (messages.value[aiMessageIndex])
-          messages.value[aiMessageIndex].versionNo = saved.versionNo
-      } catch {
-        /* A full refresh below still resolves the current version. */
-      }
-      clearRequest()
-    })
-    eventSource.addEventListener('done', async () => {
-      if (streamCompleted) return
-      closeCurrentStream(eventSource)
-      if (appId.value !== currentStreamAppId) return
-      try {
-        const old = head.value?.id
-        await refreshVersions()
-        if (appId.value !== currentStreamAppId) return
-        if (committed || head.value?.id !== old) {
-          await refreshAppMetadata()
-          await updatePreview(true)
-          const answer = messages.value[aiMessageIndex]
-          if (answer) {
-            answer.loading = false
-            if (!answer.content) answer.content = '已保存最新工作版本。'
-          }
-        } else {
-          handleError(new Error('未收到成功保存的版本'), aiMessageIndex)
-        }
-      } finally {
-        if (appId.value === currentStreamAppId) isGenerating.value = false
-      }
-    })
-
-    eventSource.addEventListener('business-error', function (event: MessageEvent) {
-      if (streamCompleted) return
-      closeCurrentStream(eventSource)
-      if (appId.value !== currentStreamAppId) return
-      isGenerating.value = false
-      clearRequest()
-      void refreshVersions(false, true)
-      if (!userInput.value) userInput.value = userMessage.slice(0, 1000)
-
-      try {
-        const errorData = JSON.parse(event.data)
-        console.error('SSE业务错误事件:', errorData)
-
-        const errorMessage = errorData.message || '生成过程中出现错误'
-        if (messages.value[aiMessageIndex]) {
-          messages.value[aiMessageIndex].content = fullContent
-            ? `${fullContent}\n\n❌ ${errorMessage}`
-            : `❌ ${errorMessage}`
-          messages.value[aiMessageIndex].loading = false
-        }
-        message.error(errorMessage)
-        if (errorData.code === 40100) {
-          router.push({ path: '/user/login', query: { redirect: route.fullPath } })
-        }
-      } catch (parseError) {
-        console.error('解析错误事件失败:', parseError, '原始数据:', event.data)
-        handleError(new Error('服务器返回错误'), aiMessageIndex)
-      }
-    })
-
-    eventSource.onerror = function () {
-      if (streamCompleted) return
-      closeCurrentStream(eventSource)
-      if (appId.value !== currentStreamAppId) return
-
-      void refreshVersions(false, true)
-      if (committed) {
-        const answer = messages.value[aiMessageIndex]
-        if (answer) {
+    const result = await stream(
+      {
+        appId: app,
+        message: prompt,
+        requestId: id,
+        mode: generationMode.value,
+        expectedCurrentVersionId: head.value?.id ?? '0',
+      },
+      {
+        progress(report) {
+          answer.report = report
+          void nextTick(scrollToBottom)
+        },
+        output(content) {
+          answer.content = content
           answer.loading = false
-          if (!answer.content) answer.content = '本次生成已保存。'
-        }
-        isGenerating.value = false
+          if (!answer.report) void nextTick(scrollToBottom)
+        },
+        saved,
+      },
+    )
+    if (result.state === 'closed' || !here()) return
+    if (result.state === 'failed') {
+      clearRequest()
+      failed(result.reason)
+      if (result.code === 40906) message.info(result.reason)
+      else message.error(result.reason)
+      if (result.code === 40100) {
+        await router.push({ path: '/user/login', query: { redirect: route.fullPath } })
+      } else await refreshVersions(false, true)
+      return
+    }
+    if (result.state === 'disconnected') {
+      const operation = await versionApi.operation(app, id)
+      if (!here()) return
+      if (operation?.state === 'SUCCEEDED' && operation.resultVersionNo) {
+        saved(operation.resultVersionNo)
+      } else {
+        failed('生成连接已中断，请核对工作版本后再试。')
+        await refreshVersions(false, true)
         return
       }
-      if (!userInput.value) userInput.value = userMessage.slice(0, 1000)
-      if (fullContent) {
-        isGenerating.value = false
-        if (messages.value[aiMessageIndex]) {
-          messages.value[aiMessageIndex].content =
-            `${fullContent}\n\n⚠️ 流式连接已中断，若预览未更新请重试。`
-          messages.value[aiMessageIndex].loading = false
-        }
-        message.warning('生成连接中断，请检查预览结果')
-        updatePreview(true)
-      } else {
-        handleError(new Error('SSE连接错误'), aiMessageIndex)
-      }
     }
-  } catch (error) {
-    console.error('创建 EventSource 失败：', error)
-    closeCurrentStream(activeEventSource)
-    handleError(error, aiMessageIndex)
+    await refreshVersions()
+    if (!here()) return
+    await refreshAppMetadata()
+    if (here()) await updatePreview(true)
+  } catch {
+    if (!here()) return
+    if (!answer.versionNo) failed('未能确认生成结果，请核对工作版本后重试。')
+    message.warning(answer.versionNo ? '版本已保存，请刷新预览' : '连接异常，正在核对工作版本')
+    await refreshVersions(false, true)
+  } finally {
+    if (here()) {
+      isGenerating.value = false
+      void nextTick(scrollToBottom)
+    }
   }
-}
-
-// 错误处理函数
-const handleError = (error: unknown, aiMessageIndex: number) => {
-  console.error('生成代码失败：', error)
-  if (messages.value[aiMessageIndex]) {
-    messages.value[aiMessageIndex].content = '抱歉，生成过程中出现了错误，请重试。'
-    messages.value[aiMessageIndex].loading = false
-  }
-  message.error('生成失败，请重试')
-  isGenerating.value = false
 }
 
 // 探测静态产物可用性并更新预览（附带时间戳破坏浏览器缓存，确保二次对话修改后立即刷新）
@@ -1304,6 +1291,7 @@ onUnmounted(() => {
 
 /* 左侧对话面板 */
 .chat-section {
+  container: chat / inline-size;
   flex: 0 1 39%;
   min-width: 360px;
   max-width: 560px;
@@ -1545,12 +1533,42 @@ onUnmounted(() => {
   border-top: 1px solid var(--color-border-subtle);
 }
 
+.candidate-output {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.candidate-output summary {
+  cursor: pointer;
+  color: var(--color-primary-hover);
+}
+.candidate-output[open] {
+  max-height: 36vh;
+  overflow: auto;
+}
+.ai-message .message-content:has(.activity) {
+  flex: 1;
+  max-width: calc(100% - 42px);
+}
+@container chat (max-width: 455px) {
+  .keyboard-hint {
+    display: none;
+  }
+}
 .input-hint {
   font-size: 12px;
   color: var(--color-text-placeholder);
 }
 
 /* 右侧实时预览区 */
+.preview-baseline {
+  font-size: 12px;
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
 .preview-section {
   flex: 1;
   min-width: 0;
@@ -1564,6 +1582,8 @@ onUnmounted(() => {
 }
 
 .preview-header {
+  flex-wrap: wrap;
+  gap: 6px;
   min-height: 52px;
   display: flex;
   justify-content: space-between;

@@ -75,6 +75,14 @@ class PersonalModelTest {
                     result = """
                             {"error":{"message":"private-body local-rejected"}}
                             """;
+                } else if (!stream && "Bearer local-team".equals(authorization)) {
+                    String review = json.writeValueAsString("""
+                            {"verdict":"PASS","summary":"需求与代码一致","issues":[]}
+                            """);
+                    result = """
+                            {"choices":[{"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],
+                             "usage":{"prompt_tokens":80,"completion_tokens":14,"total_tokens":94}}
+                            """.formatted(review);
                 } else if (!stream) {
                     result = """
                             {"choices":[{"message":{"role":"assistant","content":"HTML"},"finish_reason":"stop"}]}
@@ -151,6 +159,36 @@ class PersonalModelTest {
     }
 
     @Test
+    void twoAgentsKeepOneSelectedAccountButNeverShareToolsOrMemory() throws IOException {
+        configure(17, "team");
+        var session = generators.openSession(HTML, 17);
+        var store = new SnapshotStore(root.toString(), null);
+        var source = store.prepare(3, 41, null);
+        java.nio.file.Files.writeString(source.resolve("index.html"), "<html>candidate-page</html>");
+        var candidate = store.checkCandidate(3, 41, "html");
+        var memory = MessageWindowChatMemory.withMaxMessages(20);
+        memory.add(dev.langchain4j.data.message.UserMessage.from("prior-turn-not-for-review"));
+        memory.add(dev.langchain4j.data.message.AiMessage.from("ok"));
+        assertEquals("HTML", session.developer().apply(memory, source).generateHtmlCodeStream("生成").blockLast(TIMEOUT));
+        configure(17, "rotated");
+        var verdict = CodeReviewer.review(session.reviewer(), "生成", null, candidate);
+        assertTrue(verdict.passed());
+        assertEquals(94, verdict.tokens());
+        var development = session.stream().finishRound();
+        assertEquals(1, development.calls());
+        assertNull(development.tokens());
+        assertEquals(2, calls.size());
+        assertCall(0, "team", true, false);
+        assertCall(1, "team", false, false);
+        var review = calls.getLast().body().path("messages");
+        assertEquals(2, review.size());
+        assertTrue(calls.getFirst().body().toString().contains("prior-turn-not-for-review"));
+        assertFalse(review.toString().contains("prior-turn-not-for-review"));
+        assertTrue(review.toString().contains("candidate-page"));
+        assertTrue(review.get(0).path("content").asText().contains("只读"));
+    }
+
+    @Test
     void rejectedPersonalKeyStopsCreationAndGenerationWithoutRetryOrDisclosure(CapturedOutput output) {
         configure(17, "rejected");
         var apps = new AppServiceImpl();
@@ -166,7 +204,8 @@ class PersonalModelTest {
         var app = new VersionLedger.AppState(82, 17, "html", null, null, 23L, null);
         var op = new VersionLedger.Operation(23, "request", "GENERATE", "GENERATING", null, null, null, null);
         var ticket = new VersionLedger.Ticket(app, op, null, false);
-        when(versions.begin(82, 17, "GENERATE", 0L, null, "request", "页面")).thenReturn(ticket);
+        when(versions.begin(82, 17, "GENERATE", 0L, null, "request", "页面", GenerationMode.FAST)).thenReturn(ticket);
+        when(versions.interruption(ticket)).thenReturn(reactor.core.publisher.Mono.never());
         var generator = new VersionGeneration(versions, ledger, mock(SnapshotStore.class), generators, null, null);
         var generation = assertThrows(BusinessException.class,
                 () -> generator.generate(82, 17, "页面", 0L, "request").blockLast(TIMEOUT));

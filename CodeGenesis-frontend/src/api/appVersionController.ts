@@ -1,6 +1,28 @@
 import request from '@/request'
 import { API_BASE_URL } from '@/config/env'
 
+export type GenerationMode = 'FAST' | 'SMART' | 'TEAM'
+export type GenerationStep = {
+  phase: 'PREPARE' | 'DEVELOP' | 'CHECK' | 'BUILD' | 'REVIEW' | 'REPAIR' | 'SEAL'
+  attempt: number
+  status: 'RUNNING' | 'PASSED' | 'REJECTED' | 'FAILED'
+  detail: string
+  durationMs: number | string
+  reviewedFiles?: number | null
+  omittedFiles?: number | null
+  truncatedFiles?: number | null
+  modelCalls?: number | null
+  tokens?: number | null
+}
+export type GenerationReport = {
+  mode: GenerationMode
+  attempt: number
+  maxAttempts: number
+  durationMs: number | string
+  changes?: { added: number; modified: number; deleted: number } | null
+  steps: GenerationStep[]
+}
+
 export type Revision = {
   id: string
   title: string
@@ -61,6 +83,10 @@ async function call<T>(path: string, params: object, post = false): Promise<T> {
 }
 
 export const versionApi = {
+  cancel: (appId: string, requestId: string) =>
+    call<Operation>('cancel', { appId, requestId }, true),
+  report: (appId: string, versionId: string) =>
+    call<GenerationReport | null>('report', { appId, versionId }),
   history: (appId: string, beforeVersionNo?: number) =>
     call<VersionHistory>('list', { appId, beforeVersionNo }),
   baseline: (appId: string) => call<Revision | null>('baseline', { appId }, true),

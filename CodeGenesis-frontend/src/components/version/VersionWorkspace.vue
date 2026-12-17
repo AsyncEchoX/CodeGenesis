@@ -9,15 +9,18 @@ import {
   EyeOutlined,
   SwapOutlined,
   CodeOutlined,
+  FileSearchOutlined,
 } from '@ant-design/icons-vue'
 import type { Revision, VersionHistory } from '@/api/appVersionController'
 import VersionPreview from './VersionPreview.vue'
 import VersionDiff from './VersionDiff.vue'
+import VersionReport from './VersionReport.vue'
 
 const props = defineProps<{
   appId: string
   history?: VersionHistory
   focusVersion?: Revision
+  startWithReport?: boolean
   appliedVersionId?: string
   error: string
   loading: boolean
@@ -44,7 +47,7 @@ const rows = computed(() => {
 const current = computed(() => props.history?.current ?? undefined)
 const selected = ref<Revision>()
 const base = ref<Revision>()
-const mode = ref<'solo' | 'compare' | 'diff'>('compare')
+const mode = ref<'solo' | 'compare' | 'diff' | 'report'>('compare')
 const side = ref<'from' | 'to'>('to')
 const confirm = ref<{ target: Revision; head: Revision }>()
 const available = computed(() => {
@@ -54,6 +57,14 @@ const available = computed(() => {
   }
   return items
 })
+const previous = computed(() =>
+  available.value.find((v) => v.id === selected.value?.previousVersionId),
+)
+function comparePrevious() {
+  if (!previous.value) return
+  base.value = previous.value
+  mode.value = 'diff'
+}
 const tag = (v: Revision) =>
   v.id === current.value?.id ? ' · 当前' : v.id === props.history?.deployed?.id ? ' · 线上' : ''
 const options = computed(() =>
@@ -100,7 +111,7 @@ watch(
       if (props.focusVersion) {
         selected.value = props.focusVersion
         base.value = id === selected.value.id ? rows.value.find((v) => v.id !== id) : current.value
-        mode.value = 'solo'
+        mode.value = props.startWithReport ? 'report' : 'solo'
         return
       }
       base.value = current.value
@@ -214,13 +225,22 @@ watch(
             <button
               type="button"
               :disabled="!base"
+              aria-label="代码差异"
               :aria-pressed="mode === 'diff'"
               @click="mode = 'diff'"
             >
               <CodeOutlined /> 代码差异
             </button>
+            <button
+              type="button"
+              class="report-tab"
+              :aria-pressed="mode === 'report'"
+              @click="mode = 'report'"
+            >
+              <FileSearchOutlined /> 运行报告
+            </button>
           </div>
-          <div v-if="mode !== 'solo'" class="base">
+          <div v-if="mode === 'compare' || mode === 'diff'" class="base">
             基准
             <a-select
               aria-label="比较基准版本"
@@ -231,8 +251,16 @@ watch(
             <span>→ V{{ selected.versionNo }}</span>
           </div>
         </header>
+        <VersionReport
+          v-if="mode === 'report'"
+          :key="selected.id"
+          :app-id="appId"
+          :revision="selected"
+          :previous-no="previous?.versionNo"
+          @diff="comparePrevious"
+        />
         <VersionDiff
-          v-if="mode === 'diff' && base"
+          v-else-if="mode === 'diff' && base"
           :app-id="appId"
           :from-version-id="base.id"
           :to-version-id="selected.id"
@@ -582,12 +610,22 @@ footer {
     padding: 1px 6px;
   }
 }
+@media (max-width: 460px) {
+  header .tabs button .anticon {
+    display: none;
+  }
+  header .tabs button {
+    padding: 9px 2px;
+    font-size: 12px;
+  }
+}
 @media (max-height: 530px) {
   .right {
     overflow: auto;
   }
   .frames,
-  .right > :deep(.diff) {
+  .right > :deep(.diff),
+  .right > :deep(.report) {
     flex: none;
     min-height: 270px;
   }

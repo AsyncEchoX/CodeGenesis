@@ -72,9 +72,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Override
     public Flux<VersionGeneration.Event> chatToGenCode(Long appId, String message, User loginUser,
-                                                        Long expectedCurrentVersionId, String requestId) {
+                                                        Long expectedCurrentVersionId, String requestId, String mode) {
         ThrowUtils.throwIf(appId == null || appId <= 0 || StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR);
-        return versionGeneration.generate(appId, loginUser.getId(), message, expectedCurrentVersionId, requestId);
+        return versionGeneration.generate(appId, loginUser.getId(), message, expectedCurrentVersionId, requestId, mode);
     }
 
     @Override

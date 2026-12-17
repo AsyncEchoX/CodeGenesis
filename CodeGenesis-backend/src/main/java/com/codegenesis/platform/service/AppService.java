@@ -25,10 +25,16 @@ public interface AppService extends IService<App> {
      * @param loginUser 登录用户
      * @param expectedCurrentVersionId 浏览器上次确认的工作版本，首次生成为 0
      * @param requestId 本轮请求号，重试时沿用
+     * @param mode 生成模式，省略时使用 FAST
      * @return 生成片段与提交成功事件
      */
     Flux<VersionGeneration.Event> chatToGenCode(
-            Long appId, String message, User loginUser, Long expectedCurrentVersionId, String requestId);
+            Long appId, String message, User loginUser, Long expectedCurrentVersionId, String requestId, String mode);
+
+    default Flux<VersionGeneration.Event> chatToGenCode(
+            Long appId, String message, User loginUser, Long expectedCurrentVersionId, String requestId) {
+        return chatToGenCode(appId, message, loginUser, expectedCurrentVersionId, requestId, null);
+    }
 
     /**
      * 创建应用

@@ -27,6 +27,7 @@ import java.util.UUID;
 public class AppVersionController {
     public record Target(Long appId, Long versionId) {}
     public record Preview(String path, int expiresIn) {}
+    public record StopRequest(Long appId, String requestId) {}
     private record Grant(long appId, long actor, String snapshot) {}
 
     private final VersionLedger ledger;
@@ -58,6 +59,18 @@ public class AppVersionController {
                                            HttpServletRequest request) {
         ledger.owner(appId, actor(request));
         return ResultUtils.success(ledger.operation(appId, requestId));
+    }
+
+    @PostMapping("/cancel")
+    public BaseResponse<Operation> cancel(@RequestBody StopRequest body, HttpServletRequest request) {
+        if (body.appId == null) throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        return ResultUtils.success(versions.cancel(body.appId, actor(request), body.requestId));
+    }
+
+    @GetMapping("/report")
+    public BaseResponse<GenerationReport> report(@RequestParam long appId, @RequestParam long versionId,
+                                                  HttpServletRequest request) {
+        return ResultUtils.success(versions.report(appId, actor(request), versionId));
     }
 
     @PostMapping("/restore")

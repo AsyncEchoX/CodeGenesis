@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
 import java.nio.file.Path;
+import java.util.function.BiFunction;
 
 /**
  * AI 服务创建工厂
@@ -110,18 +111,30 @@ public class AiCodeGeneratorServiceFactory {
     /** Each generation gets a fresh memory and private tools. Never write uncommitted text to app-wide Redis. */
     public AiCodeGeneratorService createForMemory(CodeGenTypeEnum codeGenType, MessageWindowChatMemory chatMemory,
                                                    Path workspace, long actor) {
+        return openSession(codeGenType, actor).developer().apply(chatMemory, workspace);
+    }
+
+    /** Resolve the account once per operation. The reviewer gets no tools or chat memory. */
+    public record Session(BiFunction<MessageWindowChatMemory, Path, AiCodeGeneratorService> developer,
+                          ChatModel reviewer, DevelopmentStream stream) {}
+
+    public Session openSession(CodeGenTypeEnum type, long actor) {
         var profile = modelSettingsService.find(actor);
-        if (profile.isEmpty()) return createForMemory(codeGenType, chatMemory, workspace);
-        return build(codeGenType, chatMemory, workspace, PersonalModels.chat(profile.get()),
-                PersonalModels.stream(profile.get(), aiModelMonitorListener));
+        var chat = profile.map(PersonalModels::chat).orElse(chatModel);
+        var stream = new DevelopmentStream(profile.map(p -> PersonalModels.stream(p, aiModelMonitorListener))
+                .orElseGet(() -> platformStream(type)));
+        return new Session((memory, root) -> build(type, memory, root, chat, stream), chat, stream);
     }
 
     public AiCodeGeneratorService createForMemory(CodeGenTypeEnum codeGenType, MessageWindowChatMemory chatMemory,
                                                    Path workspace) {
-        String bean = codeGenType == CodeGenTypeEnum.VUE_PROJECT
+        return build(codeGenType, chatMemory, workspace, chatModel, platformStream(codeGenType));
+    }
+
+    private StreamingChatModel platformStream(CodeGenTypeEnum type) {
+        String bean = type == CodeGenTypeEnum.VUE_PROJECT
                 ? "reasoningStreamingChatModelPrototype" : "streamingChatModelPrototype";
-        return build(codeGenType, chatMemory, workspace, chatModel,
-                SpringContextUtil.getBean(bean, StreamingChatModel.class));
+        return SpringContextUtil.getBean(bean, StreamingChatModel.class);
     }
 
     private AiCodeGeneratorService build(CodeGenTypeEnum codeGenType, MessageWindowChatMemory chatMemory,

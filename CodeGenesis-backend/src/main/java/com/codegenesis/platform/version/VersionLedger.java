@@ -136,14 +136,22 @@ public class VersionLedger {
                 return false;
             }
             releases.undoInstall(operation);
+            store.removeReport(appId, operation);
             return true;
         }));
     }
 
     public Ticket reserve(long appId, long actor, String kind, Long expected, Long target, String requestId, String input) {
+        return reserve(appId, actor, kind, expected, target, requestId, input, GenerationMode.FAST);
+    }
+
+    Ticket reserve(long appId, long actor, String kind, Long expected, Long target, String requestId, String input,
+                   GenerationMode mode) {
         String rid = requestId == null ? UUID.randomUUID().toString() : requestId;
         if (!rid.matches("[a-zA-Z0-9_-]{8,72}")) throw new BusinessException(PARAMS_ERROR, "请求编号无效");
-        String hash = SnapshotStore.hash((kind + ":" + expected + ":" + target + ":" + input).getBytes(UTF_8));
+        // Preserve hashes of older clients. A retry may never silently change the execution policy.
+        String scope = mode == GenerationMode.FAST ? kind : kind + "/" + mode;
+        String hash = SnapshotStore.hash((scope + ":" + expected + ":" + target + ":" + input).getBytes(UTF_8));
         AppState before = owner(appId, actor);
         if (before.active != null && active(before) == null && expire(appId, before.active)) {
             releases.cleanup(before.active);
@@ -230,11 +238,30 @@ public class VersionLedger {
         }));
     }
 
-    public void renew(long opId) {
-        db.update("""
+    boolean renew(long opId) {
+        return db.update("""
                 UPDATE app_version_operation SET leaseUntil=DATE_ADD(NOW(3),INTERVAL 3 MINUTE)
                 WHERE id=? AND state IN ('RUNNING','BUILDING','VERIFYING') AND leaseUntil>NOW(3)
-                """, opId);
+                """, opId) == 1;
+    }
+
+    boolean cancelled(long opId) {
+        return db.queryForObject("SELECT COUNT(*) FROM app_version_operation WHERE id=? AND state='CANCELLED'",
+                Integer.class, opId) == 1;
+    }
+
+    /** A delayed stop must never affect the next generation or a different kind of operation. */
+    Operation cancelGeneration(long appId, long actor, String requestId) {
+        if (requestId == null || !requestId.matches("[a-zA-Z0-9_-]{8,72}")) throw new BusinessException(PARAMS_ERROR);
+        return tx.execute(status -> {
+            var current = authorized(app(appId, true), actor);
+            var operation = operation(appId, requestId);
+            if (operation == null) throw new BusinessException(NOT_FOUND_ERROR, "未找到本次生成，请刷新后重试");
+            if (!"GENERATE".equals(operation.kind)) throw new BusinessException(PARAMS_ERROR, "只能停止生成操作");
+            if (!Objects.equals(current.active, operation.id)) return operation;
+            finishFailure(new Ticket(current, operation, null, false), null);
+            return operation(appId, requestId);
+        });
     }
 
     private void check(Ticket t) {
@@ -248,10 +275,22 @@ public class VersionLedger {
     }
 
     public Revision commit(Ticket t, String title, String snapshot, String aiText, boolean baselineOnline) {
+        return commit(t, title, snapshot, aiText, baselineOnline, null);
+    }
+
+    Revision commit(Ticket t, String title, String snapshot, String aiText, boolean baselineOnline,
+                    GenerationReport report) {
         if (t.replay) return revision(t.app.id, t.op.resultVersionId);
         return tx.execute(status -> {
             check(t);
             AppState app = t.app;
+            if (report != null) {
+                try {
+                    store.writeReport(app.id, t.op.id, report);
+                } catch (java.io.IOException ex) {
+                    throw new BusinessException(OPERATION_ERROR, "写入运行报告失败，工作版本未改变");
+                }
+            }
             long id = IdUtil.getSnowflakeNextId();
             int no = app.head == null ? 1 : revision(app.id, app.head).versionNo + 1;
             db.update("""
@@ -282,18 +321,22 @@ public class VersionLedger {
 
     public void fail(Ticket t, Throwable cause) {
         if (t.replay) return;
-        tx.executeWithoutResult(status -> {
-            int released = db.update("UPDATE app SET activeOperationId=NULL WHERE id=? AND activeOperationId=?",
-                    t.app.id, t.op.id);
-            if (released == 0) return;
-            if (t.op.kind.equals("DEPLOY")) releases.undoInstall(t.op.id);
-            int code = cause instanceof BusinessException b ? b.getCode() : OPERATION_ERROR.getCode();
-            db.update("UPDATE app_version_operation SET state=?,errorCode=? WHERE id=?",
-                    cause == null ? "CANCELLED" : "FAILED", code, t.op.id);
-            if (t.op.kind.equals("GENERATE")) {
-                message(t.app, t.op.id, "ai", cause == null ? "生成已中断，未创建版本。" : "本次生成失败，工作版本未改变。");
-            }
-        });
+        tx.executeWithoutResult(status -> finishFailure(t, cause));
+    }
+
+    private void finishFailure(Ticket t, Throwable cause) {
+        int released = db.update("UPDATE app SET activeOperationId=NULL WHERE id=? AND activeOperationId=?",
+                t.app.id, t.op.id);
+        if (released == 0) return;
+        if (t.op.kind.equals("DEPLOY")) releases.undoInstall(t.op.id);
+        int code = cause instanceof BusinessException b ? b.getCode()
+                : cause == null && t.op.kind.equals("GENERATE") ? GENERATION_CANCELLED.getCode() : OPERATION_ERROR.getCode();
+        db.update("UPDATE app_version_operation SET state=?,errorCode=? WHERE id=?",
+                cause == null ? "CANCELLED" : "FAILED", code, t.op.id);
+        if (t.op.kind.equals("GENERATE")) {
+            store.removeReport(t.app.id, t.op.id);
+            message(t.app, t.op.id, "ai", cause == null ? "生成已中断，未创建版本。" : "本次生成失败，工作版本未改变。");
+        }
     }
 
     /** Follow the content lineage. RESTORE never imports the reverted branch's requests. */

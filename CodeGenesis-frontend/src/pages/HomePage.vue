@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import GenerationModePicker from '@/components/version/GenerationModePicker.vue'
+import type { GenerationMode } from '@/api/appVersionController'
+import { isMode, selectedMode } from '@/utils/generation'
 import TemplatePreview from '@/components/TemplatePreview.vue'
 import ApplicationSection from '@/components/ApplicationSection.vue'
 import { ref, reactive, onMounted, computed, nextTick } from 'vue'
@@ -26,6 +29,7 @@ const isLoggedIn = computed(() => Boolean(loginUserStore.loginUser?.id))
 
 // 用户提示词
 const userPrompt = ref('')
+const mode = ref<GenerationMode>('FAST')
 const creating = ref(false)
 
 // 我的应用数据
@@ -98,6 +102,7 @@ const createApp = async () => {
   if (!loginUserStore.loginUser.id) {
     try {
       sessionStorage.setItem(DRAFT_PROMPT_KEY, userPrompt.value)
+      sessionStorage.setItem(DRAFT_PROMPT_KEY + '_mode', mode.value)
     } catch {
       // ignore storage quota errors
     }
@@ -116,6 +121,7 @@ const createApp = async () => {
       message.success('应用创建成功')
       // 跳转到对话页面，确保ID是字符串类型
       const appId = String(res.data.data)
+      selectedMode(String(loginUserStore.loginUser.id), appId, mode.value)
       await router.push(`/app/chat/${appId}`)
     } else {
       message.error('创建失败：' + res.data.message)
@@ -215,8 +221,11 @@ onMounted(async () => {
     const savedPrompt = sessionStorage.getItem(DRAFT_PROMPT_KEY)
     if (savedPrompt && !userPrompt.value) {
       userPrompt.value = savedPrompt
+      const savedMode = sessionStorage.getItem(DRAFT_PROMPT_KEY + '_mode')
+      if (isMode(savedMode)) mode.value = savedMode
       if (loginUserStore.loginUser.id) {
         sessionStorage.removeItem(DRAFT_PROMPT_KEY)
+        sessionStorage.removeItem(DRAFT_PROMPT_KEY + '_mode')
       }
     }
   } catch {
@@ -287,6 +296,7 @@ onMounted(async () => {
             @keydown="handlePromptKeydown"
           />
           <div class="composer-footer">
+            <GenerationModePicker v-model="mode" :disabled="creating" />
             <div class="composer-meta">
               <span>{{ userPrompt.length }} / 1000</span>
               <a-button v-if="userPrompt" type="text" size="small" @click="setPrompt('')"
@@ -621,6 +631,19 @@ kbd {
   }
   .threads {
     display: none;
+  }
+}
+@media (max-width: 540px) {
+  .composer-footer {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .composer-meta {
+    order: -1;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    min-height: 24px;
+    padding: 0 4px;
   }
 }
 @media (max-width: 480px) {
