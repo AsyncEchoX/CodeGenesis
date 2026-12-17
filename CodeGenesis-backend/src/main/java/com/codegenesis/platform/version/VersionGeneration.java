@@ -1,6 +1,7 @@
 package com.codegenesis.platform.version;
 
 import com.codegenesis.platform.ai.AiCodeGeneratorServiceFactory;
+import com.codegenesis.platform.config.AiModelAccess;
 import com.codegenesis.platform.core.AiCodeGeneratorFacade;
 import com.codegenesis.platform.core.handler.JsonMessageStreamHandler;
 import com.codegenesis.platform.core.parser.CodeParserExecutor;
@@ -58,10 +59,10 @@ public class VersionGeneration {
             if (t.replay()) {
                 return Flux.just(Event.saved(ledger.revision(appId, t.op().resultVersionId())));
             }
-            return Flux.defer(() -> stream(t, prompt))
+            return Flux.defer(() -> stream(t, actor, prompt))
                     .timeout(Duration.ofMinutes(12))
                     .doOnError(e -> {
-                        log.warn("生成操作 {} 未提交", t.op().id(), e);
+                        log.warn("生成操作 {} 未提交，异常类型 {}", t.op().id(), e.getClass().getSimpleName());
                         ledger.fail(t, e);
                     })
                     .doOnCancel(() -> ledger.fail(t, null))
@@ -69,7 +70,7 @@ public class VersionGeneration {
         }).subscribeOn(Schedulers.boundedElastic());
     }
 
-    private Flux<Event> stream(Ticket t, String prompt) {
+    private Flux<Event> stream(Ticket t, long actor, String prompt) {
         var app = t.app();
         var type = CodeGenTypeEnum.getEnumByValue(app.type());
         if (type == null) throw new BusinessException(PARAMS_ERROR, "未知应用类型");
@@ -89,7 +90,7 @@ public class VersionGeneration {
             throw SnapshotStore.damaged();
         }
 
-        var ai = factory.createForMemory(type, memory, source);
+        var ai = factory.createForMemory(type, memory, source, actor);
         var reply = new StringBuilder();
         var seenTools = new HashSet<String>();
         Flux<String> tokens = Flux.defer(() -> switch (type) {
@@ -97,13 +98,13 @@ public class VersionGeneration {
             case MULTI_FILE -> ai.generateMultiFileCodeStream(prompt);
             case VUE_PROJECT -> facade.consume(ai.generateVueProjectCodeStream(operation, prompt), () -> {});
         });
-        Flux<Event> content = tokens.map(chunk -> {
+        Flux<Event> content = tokens.onErrorMap(AiModelAccess::safeFailure).map(chunk -> {
             if (vue) return handler.handleJsonMessageChunk(chunk, reply, seenTools);
             reply.append(chunk);
             return chunk;
         }).filter(s -> !s.isEmpty()).map(chunk -> new Event(null, Map.of("d", chunk)));
 
-        MonitorContext ctx = MonitorContext.builder().appId(Long.toString(app.id())).userId(Long.toString(app.owner())).build();
+        MonitorContext ctx = MonitorContext.builder().appId(Long.toString(app.id())).userId(Long.toString(actor)).build();
         return Flux.<Event>from(subscriber -> {
             MonitorContextHolder.setContext(ctx);
             try {

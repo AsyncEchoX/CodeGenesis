@@ -90,7 +90,7 @@ class VersionIntegrationTest {
         assertEquals(0,post("/user/login",Map.of("userAccount",account,"userPassword",password)).path("code").asInt(-1));
         db.update("INSERT INTO app(id,userId,appName,codeGenType,initPrompt) VALUES(?,?,?,'html',?)",
                 app,uid,"每日习惯追踪","创建每日习惯清单");
-        when(factory.createForMemory(any(),any(),any())).thenAnswer(invocation -> {
+        when(factory.createForMemory(any(),any(),any(),eq(uid))).thenAnswer(invocation -> {
             memory.set(invocation.<MessageWindowChatMemory>getArgument(1).messages().toString());
             var model = mock(AiCodeGeneratorService.class);
             when(model.generateHtmlCodeStream(anyString())).thenAnswer(call -> {
@@ -248,7 +248,7 @@ class VersionIntegrationTest {
     void longRepliesAndIncompleteOutputAreHandledWithoutPartialVersions() throws Exception {
         String page = "<html><body>" + "应用生成".repeat(9000) + "</body></html>";
         var model = mock(AiCodeGeneratorService.class);
-        doReturn(model).when(factory).createForMemory(any(),any(),any());
+        doReturn(model).when(factory).createForMemory(any(),any(),any(),eq(uid));
         when(model.generateHtmlCodeStream("long")).thenReturn(Flux.just(page));
         long first = generate("long",0,"long_response");
         assertEquals(page,db.queryForObject("SELECT message FROM chat_history WHERE appId=? AND messageType='ai'",
@@ -310,13 +310,13 @@ class VersionIntegrationTest {
             var ai=mock(AiCodeGeneratorService.class);
             when(ai.generateHtmlCodeStream(prompt)).thenReturn(Flux.just(
                     summaries.get(v-1) + "\n\n```html\n", siteHtml, "\n```"));
-            doReturn(ai).when(factory).createForMemory(any(),any(),any());
+            doReturn(ai).when(factory).createForMemory(any(),any(),any(),eq(uid));
             head=generate(prompt,head,"history_seed_"+v);
             if (v==4) site=versions.publish(app,uid,head,"publish_demo").key();
         }
         var followup = mock(AiCodeGeneratorService.class);
         when(followup.generateHtmlCodeStream(anyString())).thenReturn(Flux.just("<html><h1>继续编辑成功</h1></html>"));
-        doReturn(followup).when(factory).createForMemory(any(),any(),any());
+        doReturn(followup).when(factory).createForMemory(any(),any(),any(),eq(uid));
         var cookies = ((CookieManager)client.cookieHandler().orElseThrow()).getCookieStore().getCookies();
         long v1=ledger.list(app,2,1).getFirst().id();
         new VersionBrowser().verify(url(""),cookies,() -> {
@@ -339,7 +339,7 @@ class VersionIntegrationTest {
         doAnswer(c -> {
             stage.set(c.getArgument(2));
             return model;
-        }).when(factory).createForMemory(any(),any(),any());
+        }).when(factory).createForMemory(any(),any(),any(),eq(uid));
         when(model.generateVueProjectCodeStream(anyLong(),anyString())).thenAnswer(invocation -> {
             String change = invocation.getArgument(1);
             Path src=stage.get();
@@ -466,7 +466,7 @@ class VersionIntegrationTest {
     void cancelledStreamAndInterruptedConnectionCannotCreateVersions() throws Exception {
         long one=generate("safe",0,"base_request");
         var model=mock(AiCodeGeneratorService.class);
-        doReturn(model).when(factory).createForMemory(any(),any(),any());
+        doReturn(model).when(factory).createForMemory(any(),any(),any(),eq(uid));
         when(model.generateHtmlCodeStream("cancel")).thenReturn(Flux.just("unfinished").concatWith(Flux.never()));
         var first=generator.generate(app,uid,"cancel",one,"cancel_request").next().block(Duration.ofSeconds(10));
         assertNotNull(first);

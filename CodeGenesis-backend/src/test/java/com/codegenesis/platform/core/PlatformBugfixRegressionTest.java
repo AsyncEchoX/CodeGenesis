@@ -131,12 +131,13 @@ class PlatformBugfixRegressionTest {
                 .modelName("qwen4-max")
                 .build();
         ChatModelErrorContext errorContext = new ChatModelErrorContext(
-                new RuntimeException("invalid_api_key"),
+                new RuntimeException("invalid_api_key: private test credential"),
                 chatRequest,
                 null,
                 new HashMap<>()
         );
         assertDoesNotThrow(() -> listener.onError(errorContext));
         Mockito.verify(collector).recordRequest("unknown", "unknown", "qwen4-max", "error");
+        Mockito.verify(collector).recordError("unknown", "unknown", "qwen4-max", "RuntimeException");
     }
 }

@@ -5,8 +5,8 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
-import com.codegenesis.platform.ai.AiCodeGenTypeRoutingService;
 import com.codegenesis.platform.ai.AiCodeGenTypeRoutingServiceFactory;
+import com.codegenesis.platform.config.AiModelAccess;
 import com.codegenesis.platform.version.VersionGeneration;
 import com.codegenesis.platform.version.VersionService;
 import com.codegenesis.platform.exception.BusinessException;
@@ -89,8 +89,16 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
         // 使用 AI 智能选择代码生成类型（多例模式）
-        AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
-        CodeGenTypeEnum selectedCodeGenType = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
+        CodeGenTypeEnum selectedCodeGenType;
+        try {
+            selectedCodeGenType = aiCodeGenTypeRoutingServiceFactory
+                    .createAiCodeGenTypeRoutingService(loginUser.getId()).routeCodeGenType(initPrompt);
+        } catch (RuntimeException error) {
+            if (AiModelAccess.safeFailure(error) instanceof BusinessException safe) throw safe;
+            log.warn("AI 路由失败，异常类型 {}", error.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "AI 路由失败，请检查模型配置和网络连接");
+        }
+        ThrowUtils.throwIf(selectedCodeGenType == null, ErrorCode.OPERATION_ERROR, "AI 未返回有效的应用类型，请重试");
         app.setCodeGenType(selectedCodeGenType.getValue());
         // 插入数据库
         boolean result = this.save(app);

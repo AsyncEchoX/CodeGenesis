@@ -1,5 +1,7 @@
 # CodeGenesis
 
+[个人 AI 模型设置与密钥管理](docs/model-settings.md)
+
 CodeGenesis 是一个用自然语言创建网页应用的平台。输入需求后，可以边生成边预览，选中页面元素继续修改，随时对比和恢复历史版本，最后部署应用或下载源码。
 
 **Spring Boot 3 · Java 21 · LangChain4j · Vue 3 · TypeScript · MySQL · Redis**
@@ -75,11 +77,14 @@ CodeGenesis 是一个用自然语言创建网页应用的平台。输入需求�
 | `MYSQL_USERNAME`、`MYSQL_PASSWORD` | 必填。连接本机 MySQL，可用 `MYSQL_URL` 指定其他 JDBC 地址 |
 | `CODEGENESIS_PASSWORD_SALT` | 必填。新环境使用随机值并妥善保存。复用已有用户时须与原值一致，单体和用户服务使用相同值 |
 | `CODEGENESIS_VERSION_ROOT` | 单体后端版本目录，默认 `.version-store`。使用独立持久化目录，与数据库一起备份 |
-| `DASHSCOPE_API_KEY` | 单体应用生成和模型路由需要 |
+| `DASHSCOPE_API_KEY` | 可选的服务器默认密钥，供单体后端路由、应用生成和图像生成使用 |
+| `CODEGENESIS_MODEL_MASTER_KEY` | 加密个人模型设置。多实例需配置同一个独立的 Base64 编码的 32 字节随机值 |
 | `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD` | 默认连接本机 6379 端口，无密码 |
 | `CODEGENESIS_INITIAL_PASSWORD` | 管理员创建用户时需要，至少 8 位。未配置时仍可自行注册 |
 | `PEXELS_API_KEY` | 图片搜索功能需要 |
 | `COS_HOST`、`COS_REGION`、`COS_BUCKET`、`COS_SECRET_ID`、`COS_SECRET_KEY` | 对象存储和截图上传需要 |
+
+登录后可在账号菜单的「AI 模型设置」中改用自己的模型。服务器默认密钥仅在后端配置。使用云端密钥管理时，允许密钥用于官方域名 `dashscope.aliyuncs.com`。更改后重启后端，切勿将密钥放进 `VITE_*` 变量。未设置任何密钥时仍可启动、登录和浏览已有应用，模型路由和生成会提示配置问题。出现“拒绝访问”时，依次核对服务区域、密钥权限和当前模型授权。
 
 后端在项目根目录执行以下命令。
 
@@ -112,6 +117,7 @@ npm run dev
 | --- | --- | --- |
 | `CodeGenesis-frontend` | `npm run build` | Vue 和 TypeScript 类型检查、Vite 生产构建 |
 | `CodeGenesis-backend` | `mvn "-Dtest=CodeParserTest,CodeGenesisApplicationTests,WebScreenshotUtilsTest" test` | 代码解析、应用上下文和网页截图，需安装 Chrome |
+| `CodeGenesis-backend` | `mvn "-Dtest=AiModelAccessTest,DashScopeClientTest,PersonalModelTest,ModelSettingsServiceTest,ModelSettingsControllerTest" test` | 本地模拟接口验证个人和默认模型、密钥加密、流式请求及错误处理，无需真实密钥 |
 | `CodeGenesis-backend` | `mvn "-Dtest=SnapshotStoreTest,VersionModelTest" test` | 快照校验、去重、文件过滤、源码差异与模型工具调用 |
 | `CodeGenesis-backend/CodeGenesis-microservice` | `mvn package` | 构建微服务模块 |
 

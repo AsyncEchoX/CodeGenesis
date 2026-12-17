@@ -1,5 +1,6 @@
 package com.codegenesis.platform.ai;
 
+import com.codegenesis.platform.modelsettings.ModelSettingsService;
 import com.codegenesis.platform.utils.SpringContextUtil;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
@@ -15,11 +16,23 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class AiCodeGenTypeRoutingServiceFactory {
 
+    @Resource
+    private ModelSettingsService modelSettingsService;
+
+    public AiCodeGenTypeRoutingService createAiCodeGenTypeRoutingService(long actor) {
+        return modelSettingsService.find(actor)
+                .map(profile -> router(PersonalModels.chat(profile)))
+                .orElseGet(this::createAiCodeGenTypeRoutingService);
+    }
+
     /**
      * 创建AI代码生成类型路由服务实例
      */
     public AiCodeGenTypeRoutingService createAiCodeGenTypeRoutingService() {
-        ChatModel chatModel = SpringContextUtil.getBean("routingChatModelPrototype", ChatModel.class);
+        return router(SpringContextUtil.getBean("routingChatModelPrototype", ChatModel.class));
+    }
+
+    private AiCodeGenTypeRoutingService router(ChatModel chatModel) {
         return AiServices.builder(AiCodeGenTypeRoutingService.class)
                 .chatModel(chatModel)
                 .build();

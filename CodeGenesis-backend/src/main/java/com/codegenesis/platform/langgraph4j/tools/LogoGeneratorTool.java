@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.alibaba.dashscope.aigc.imagesynthesis.ImageSynthesis;
 import com.alibaba.dashscope.aigc.imagesynthesis.ImageSynthesisParam;
 import com.alibaba.dashscope.aigc.imagesynthesis.ImageSynthesisResult;
+import com.codegenesis.platform.config.AiModelAccess;
 import com.codegenesis.platform.langgraph4j.model.ImageResource;
 import com.codegenesis.platform.langgraph4j.model.enums.ImageCategoryEnum;
 import dev.langchain4j.agent.tool.P;
@@ -32,11 +33,15 @@ public class LogoGeneratorTool {
     @Tool("根据描述生成 Logo 设计图片，用于网站品牌标识")
     public List<ImageResource> generateLogos(@P("Logo 设计描述，如名称、行业、风格等，尽量详细") String description) {
         List<ImageResource> logoList = new ArrayList<>();
+        if (!AiModelAccess.configured(dashScopeApiKey)) {
+            log.warn("未配置 DashScope API Key，跳过 Logo 生成");
+            return logoList;
+        }
         try {
             // 构建 Logo 设计提示词
             String logoPrompt = String.format("生成 Logo，Logo 中禁止包含任何文字！Logo 介绍：%s", description);
             ImageSynthesisParam param = ImageSynthesisParam.builder()
-                    .apiKey(dashScopeApiKey)
+                    .apiKey(dashScopeApiKey.strip())
                     .model(imageModel)
                     .prompt(logoPrompt)
                     .size("512*512")
@@ -58,7 +63,7 @@ public class LogoGeneratorTool {
                 }
             }
         } catch (Exception e) {
-            log.error("生成 Logo 失败: {}", e.getMessage(), e);
+            log.error("生成 Logo 失败: {}", e.getClass().getSimpleName());
         }
         return logoList;
     }

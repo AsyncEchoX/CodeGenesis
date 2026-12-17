@@ -3,7 +3,8 @@ package com.codegenesis.platform.config;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,7 +15,8 @@ import org.springframework.context.annotation.Scope;
  */
 @Configuration
 @ConfigurationProperties(prefix = "langchain4j.open-ai.routing-chat-model")
-@Data
+@Getter
+@Setter
 public class RoutingAiModelConfig {
 
     private String baseUrl;
@@ -42,8 +44,9 @@ public class RoutingAiModelConfig {
     @Bean
     @Scope("prototype")
     public ChatModel routingChatModelPrototype() {
+        if (!AiModelAccess.configured(apiKey)) return AiModelAccess.unavailableChat();
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
-                .apiKey(apiKey)
+                .apiKey(apiKey.strip())
                 .modelName(modelName)
                 .baseUrl(baseUrl)
                 .maxTokens(maxTokens)

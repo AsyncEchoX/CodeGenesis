@@ -52,7 +52,7 @@ langchain4j:
   open-ai:
     chat-model:
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api-key: "${DASHSCOPE_API_KEY:not-configured}"
+      api-key: "${dashscope.api-key}"
       model-name: qwen4-max
 #      strict-json-schema: true
 #      response-format: json_object
@@ -63,7 +63,7 @@ langchain4j:
       max-retries: 3
     streaming-chat-model:
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api-key: "${DASHSCOPE_API_KEY:not-configured}"
+      api-key: "${dashscope.api-key}"
       model-name: qwen4-max
       max-tokens: 8192
       reasoning-effort: none
@@ -72,7 +72,7 @@ langchain4j:
     # 推理 AI 模型配置（用于复杂的推理任务）
     reasoning-streaming-chat-model:
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api-key: "${DASHSCOPE_API_KEY:not-configured}"
+      api-key: "${dashscope.api-key}"
       model-name: qwen4-max
       max-tokens: 32768
       temperature: 0.1
@@ -81,7 +81,7 @@ langchain4j:
     # 智能路由 AI 模型配置（用于简单的分类任务）
     routing-chat-model:
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api-key: "${DASHSCOPE_API_KEY:not-configured}"
+      api-key: "${dashscope.api-key}"
       model-name: qwen4-max
       max-tokens: 512
       reasoning-effort: none

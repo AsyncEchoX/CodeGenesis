@@ -55,6 +55,10 @@
                   </div>
                 </div>
                 <a-menu-divider />
+                <a-menu-item key="model-settings" @click="openModelSettings">
+                  <SettingOutlined />
+                  <span style="margin-left: 8px">AI 模型设置</span>
+                </a-menu-item>
                 <a-menu-item key="logout" @click="doLogout">
                   <LogoutOutlined />
                   <span style="margin-left: 8px">退出登录</span>
@@ -86,20 +90,25 @@
       <a-menu
         :selectedKeys="selectedKeys"
         mode="inline"
-        :items="menuItems"
+        :items="mobileMenuItems"
         class="mobile-menu"
         @click="handleMobileMenuClick"
       />
     </a-drawer>
+    <ModelSettingsModal
+      v-if="settingsVisible && loginUserStore.loginUser.id"
+      @close="settingsVisible = false"
+    />
   </a-layout-header>
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { type MenuProps, message } from 'ant-design-vue'
 import { useLoginUserStore } from '@/stores/loginUser.ts'
 import { userLogout } from '@/api/userController.ts'
+import ModelSettingsModal from './ModelSettingsModal.vue'
 import {
   LogoutOutlined,
   HomeOutlined,
@@ -110,6 +119,7 @@ import {
   MessageOutlined,
   MenuOutlined,
   DownOutlined,
+  SettingOutlined,
 } from '@ant-design/icons-vue'
 
 const loginUserStore = useLoginUserStore()
@@ -118,6 +128,30 @@ const route = useRoute()
 
 // 移动端抽屉开关
 const drawerVisible = ref(false)
+const settingsVisible = ref(false)
+watch([() => loginUserStore.loginUser.id, () => route.path], () => {
+  settingsVisible.value = false
+})
+
+function openModelSettings() {
+  // 实时预览运行同源脚本，在独立标签页中输入密钥，保留工作台草稿。
+  if (route.path.startsWith('/app/chat/')) {
+    const { href } = router.resolve({ path: '/', query: { 'model-settings': '1' } })
+    window.open(href, '_blank', 'noopener,noreferrer')
+    return
+  }
+  settingsVisible.value = true
+}
+
+watch(
+  () => route.query['model-settings'],
+  (open) => {
+    if (open !== '1' || route.path !== '/') return
+    if (loginUserStore.loginUser.id) settingsVisible.value = true
+    router.replace({ query: { ...route.query, 'model-settings': undefined }, hash: route.hash })
+  },
+  { immediate: true },
+)
 
 const selectedKeys = computed(() => [
   route.path.startsWith('/app/')
@@ -179,6 +213,13 @@ const filterMenus = (menus = [] as MenuProps['items']) => {
 
 // 展示在菜单的路由数组
 const menuItems = computed<MenuProps['items']>(() => filterMenus(originItems))
+const mobileMenuItems = computed<MenuProps['items']>(() => {
+  if (!loginUserStore.loginUser.id) return menuItems.value
+  return [
+    ...(menuItems.value ?? []),
+    { key: 'model-settings', icon: () => h(SettingOutlined), label: 'AI 模型设置' },
+  ]
+})
 
 // 处理菜单点击
 const handleMenuClick: MenuProps['onClick'] = (e) => {
@@ -198,6 +239,10 @@ const handleMenuClick: MenuProps['onClick'] = (e) => {
 // 移动端抽屉菜单点击（先关闭抽屉释放 body 滚动锁，再执行路由与锚点定位）
 const handleMobileMenuClick: MenuProps['onClick'] = (e) => {
   drawerVisible.value = false
+  if (e.key === 'model-settings') {
+    openModelSettings()
+    return
+  }
   window.setTimeout(() => {
     handleMenuClick(e)
   }, 60)

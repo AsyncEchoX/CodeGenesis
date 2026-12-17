@@ -68,10 +68,10 @@ public class AiModelMonitorListener implements ChatModelListener {
         String appId = context != null && context.getAppId() != null ? context.getAppId() : "unknown";
         String modelName = errorContext.chatRequest() != null && errorContext.chatRequest().modelName() != null
                 ? errorContext.chatRequest().modelName() : "unknown";
-        String errorMessage = errorContext.error() != null && errorContext.error().getMessage() != null
-                ? errorContext.error().getMessage() : "unknown_error";
+        // 第三方错误正文可能包含凭证或用户输入，指标只记录异常类型。
+        String errorType = errorContext.error() == null ? "unknown_error" : errorContext.error().getClass().getSimpleName();
         aiModelMetricsCollector.recordRequest(userId, appId, modelName, "error");
-        aiModelMetricsCollector.recordError(userId, appId, modelName, errorMessage);
+        aiModelMetricsCollector.recordError(userId, appId, modelName, errorType);
         if (attributes != null) {
             recordResponseTime(attributes, userId, appId, modelName);
         }
