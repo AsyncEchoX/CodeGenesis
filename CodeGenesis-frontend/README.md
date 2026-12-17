@@ -30,11 +30,22 @@ npm run dev
 
 管理页面需要管理员权限。桌面端并排展示对话和实时预览，窄屏下使用标签切换。管理表格在手机上按记录分组显示字段和操作。
 
+## 生成与双 Agent 协作
+
+从创作台或工作台选择快速生成、智能修复或双 Agent。默认快速生成不自动重试，后两种模式最多修复两次。双 Agent 在程序检查后增加独立审查。请先更新单体后端，再启用新版前端。
+
+- [模式选择器](src/components/version/GenerationModePicker.vue) 与 [模式工具](src/utils/generation.ts) 负责显示费用提示、按账号和应用记忆当前标签页选择，并校验进度数据。
+- [生成流](src/composables/useGenerationStream.ts) 解析每轮的 `generation-progress` 和文本。轮次增加时重置本轮输出，收到 `version-saved` 后再确认提交。缺少回执时工作台用原请求号查询终态。
+- [执行过程](src/components/version/GenerationActivity.vue) 显示检查和审查反馈。收到停止确认后保留原预览。刷新后若仍有活动任务，可按请求号停止。
+- [版本回执](src/components/version/VersionReply.vue) 可以直达[运行报告](src/components/version/VersionReport.vue)，回看耗时、变更文件和各次审查。报告页切换版本时忽略旧请求的迟到结果。
+
+[双 Agent 工作台截图](../docs/screenshots/agent-workspace.png) · [事件时序与接口](../docs/agent-harness.md#events) · [移动端截图](../docs/screenshots/agent-report-mobile.png)
+
 ## 历史版本
 
 使用单体后端并先完成[数据库升级](../docs/versions.md#升级已有实例)。应用所有者可以从工作台顶部或 AI 回复下的版本号进入历史视图。桌面端支持并排预览，手机端可在基准和选中版本之间切换。恢复生成新的工作版本，保留对话草稿、其他历史版本和线上站点。
 
-- [历史视图](src/components/version/VersionWorkspace.vue) 组织版本列表、双栏预览、源码差异和恢复确认。
+- [历史视图](src/components/version/VersionWorkspace.vue) 组织版本列表、双栏预览、源码差异、运行报告和恢复确认。
 - [版本状态](src/composables/useVersionHistory.ts) 处理分页、操作状态、恢复和撤销。接口定义见 [appVersionController.ts](src/api/appVersionController.ts)。
 - [联调说明](../docs/versions.md#回归测试) 包含使用真实生产构建运行浏览器测试和生成截图的方法。
 
